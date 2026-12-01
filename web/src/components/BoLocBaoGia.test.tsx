@@ -212,13 +212,13 @@ describe("Tổng tiền — gõ kiểu người Việt", () => {
     expect(hienTai.tienTu).toBe("7000000");
   });
 
-  it("xoá trống ô → bỏ bộ lọc tiền; 'Xóa tất cả' từ ngoài làm ô theo (không giữ chữ cũ)", async () => {
+  it("xoá trống ô → bỏ bộ lọc tiền; 'Xóa bộ lọc' từ ngoài làm ô theo (không giữ chữ cũ)", async () => {
     await mo({ tienTu: "5000000", tienDen: "9000000" }, FACETS);
     go(oTien("Tổng từ"), "");
     await roiO(oTien("Tổng từ"));
     expect(hienTai.tienTu).toBe("");
     expect(hienTai.tienDen).toBe("9000000");
-    await bam(nutChu("Xóa tất cả"));
+    await bam(nutChu("Xóa bộ lọc"));
     expect(oTien("Tổng đến").value).toBe("");
   });
 });
@@ -271,19 +271,34 @@ describe("Ghi chú + màu", () => {
   });
 });
 
-describe("Xóa tất cả + phản hồi lạ", () => {
+describe("Xóa bộ lọc + phản hồi lạ", () => {
   it("mờ khi chưa lọc gì; có lọc thì hiện SỐ NHÓM đang lọc và xoá hết khi bấm", async () => {
     const xoa = vi.fn();
     await mo({}, FACETS, xoa);
-    expect(nutChu("Xóa tất cả")!.disabled).toBe(true);
+    expect(nutChu("Xóa bộ lọc")!.disabled).toBe(true);
     act(() => root!.unmount()); root = null; hop!.remove(); document.body.innerHTML = "";
     await mo({ q: "sao mai", status: ["draft"], tienTu: "5", mau: ["red"], ghiChu: "has" }, FACETS, xoa);
-    const n = nutChu("Xóa tất cả")!;
+    const n = nutChu("Xóa bộ lọc")!;
     expect(n.disabled).toBe(false);
     expect(n.querySelector(".inv-filter-count")!.textContent, "q + trạng thái + tiền + (ghi chú và màu = MỘT nhóm)").toBe("4");
     await bam(n);
     expect(xoa).toHaveBeenCalledTimes(1);
     expect(hienTai).toEqual(LOC_RONG);
+  });
+
+  // Tên cũ "Xóa tất cả" bị đọc thành xoá hết báo giá (chủ repo chuyển lời 2026-12-01). Năm đang xem (trọn 01/01–31/12) là thư
+  // mục, không phải bộ lọc — không đếm, kể cả trong số của nút "Bộ lọc khác" trên điện thoại.
+  it("tên 'Xóa bộ lọc' + chữ gợi ý không xoá dữ liệu; năm đang xem không được đếm", async () => {
+    await mo({ tu: "2026-01-01", den: "2026-12-31" }, FACETS);
+    expect(nutChu("Xóa tất cả")).toBeUndefined();
+    const n = nutChu("Xóa bộ lọc")!;
+    expect(n.title).toContain("không xóa dữ liệu nào");
+    expect(n.disabled, "chỉ có năm → không có gì để xoá").toBe(true);
+    expect(nutChu("Bộ lọc khác")!.querySelector(".inv-filter-count")).toBeNull();
+    act(() => root!.unmount()); root = null; hop!.remove(); document.body.innerHTML = "";
+    await mo({ tu: "2026-01-01", den: "2026-12-31", status: ["draft"], cty: [2] }, FACETS);
+    expect(nutChu("Xóa bộ lọc")!.querySelector(".inv-filter-count")!.textContent, "trạng thái + công ty, KHÔNG tính năm").toBe("2");
+    expect(nutChu("Bộ lọc khác")!.querySelector(".inv-filter-count")!.textContent, "chỉ công ty đang bị giấu").toBe("1");
   });
 
   it("số đếm SAI HÌNH DẠNG (máy chủ bản cũ, proxy trả trang lỗi, mock lỏng) không làm sập bộ lọc — chỉ thiếu số", async () => {

@@ -7,6 +7,7 @@ import { smartTextMatch } from "../lib/filterText";
 import { nhomHoaDon, tienCoVat, nhanHangMuc } from "../lib/hoaDonChia";
 import { BangCuonNgang } from "../components/BangCuonNgang";
 import { ChonNam, demTheoNam, namHieuLuc, useNamDaNho } from "../components/ChonNam";
+import { GOI_Y_XOA_LOC } from "../lib/locDanhSach";
 
 // Trang HÓA ĐƠN (kế toán) — thay bảng Excel theo dõi hóa đơn. CÙNG NGUỒN dữ liệu với Quản lý dự án
 // (QuoteSheet): kế toán NHẬP ở đây → trang Dự án THAM CHIẾU (read-only). Mỗi sheet đã chốt = 1 dòng.
@@ -166,7 +167,7 @@ export function InvoicesPage({ me }: { me: Me }) {
   const canPay = me.permissions.includes("invoice:pay");
   const qc = useQueryClient();
   const [q, setQ] = useState("");
-  // Bộ chọn năm ("thư mục theo năm", nhớ trên máy này) — thay ô chọn "Năm" cũ; không bị "Xóa tất cả" bỏ đi.
+  // Bộ chọn năm ("thư mục theo năm", nhớ trên máy này) — thay ô chọn "Năm" cũ; không bị "Xóa bộ lọc" bỏ đi.
   const [namChon, chonNam] = useNamDaNho("quanly.hoaDonRa.nam");
   const [month, setMonth] = useState("");   // lọc theo THÁNG của Ngày HĐơn
   const [cty, setCty] = useState("");
@@ -453,7 +454,7 @@ export function InvoicesPage({ me }: { me: Me }) {
           <label className="inv-date-filter"><span>Từ ngày HĐ</span><input name="dateFrom" type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} /></label>
           <label className="inv-date-filter"><span>Đến ngày HĐ</span><input name="dateTo" type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} /></label>
           <span className="spacer" />
-          <button className="btn btn-sm btn-ghost" type="button" disabled={!activeFilterCount} onClick={clearFilters}>Xóa tất cả{activeFilterCount ? <span className="inv-filter-count">{activeFilterCount}</span> : null}</button>
+          <button className="btn btn-sm btn-ghost" type="button" disabled={!activeFilterCount} onClick={clearFilters} title={GOI_Y_XOA_LOC}>Xóa bộ lọc{activeFilterCount ? <span className="inv-filter-count">{activeFilterCount}</span> : null}</button>
         </div>
       </div>
       <div className="inv-quick-filters" aria-label="Bộ lọc nhanh hóa đơn">
@@ -484,7 +485,7 @@ export function InvoicesPage({ me }: { me: Me }) {
           </div>
 
           {shown.length === 0 ? (
-            <div className="empty">{rows.length ? <>Không có hóa đơn khớp bộ lọc.{activeFilterCount > 0 && <div style={{ marginTop: 10 }}><button className="btn btn-sm" onClick={clearFilters}>Xóa tất cả bộ lọc</button></div>}</> : 'Chưa có dự án nào ở trạng thái "Đã chốt".'}</div>
+            <div className="empty">{rows.length ? <>Không có hóa đơn khớp bộ lọc.{activeFilterCount > 0 && <div style={{ marginTop: 10 }}><button className="btn btn-sm" onClick={clearFilters} title={GOI_Y_XOA_LOC}>Xóa bộ lọc</button></div>}</> : 'Chưa có dự án nào ở trạng thái "Đã chốt".'}</div>
           ) : (
             <>
               <BangCuonNgang>

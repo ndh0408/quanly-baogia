@@ -1,4 +1,4 @@
-import { codeLabel, sheetCode, soMa } from "./quoteCode.js";
+import { codeLabelXuat, sheetCodeXuat, soMa } from "./quoteCode.js";
 import PDFDocument from "pdfkit";
 import path from "node:path";
 import { existsSync } from "node:fs";
@@ -144,8 +144,9 @@ export async function renderQuotePdf(quote: any) {
 
     doc.font("body").fontSize(10);
     // Mã dự án là thứ khách đối chiếu; số GN đi kèm vì nó mới là khoá tra cứu nội bộ.
-    const maBaoGia = codeLabel(quote) || quote.quoteNumber || "";
-    // Báo giá chưa chốt đã mang số BG trong nhãn ("NHÁP GN26045") — không in số đó lần thứ hai.
+    // Bản XUẤT của mã: chưa chốt in "BG GN26045", không "NHÁP …" — PDF tới tay khách (src/quoteCode.ts `codeLabelXuat`).
+    const maBaoGia = codeLabelXuat(quote) || quote.quoteNumber || "";
+    // Báo giá chưa chốt đã mang số BG trong nhãn ("BG GN26045") — không in số đó lần thứ hai.
     const soGN = quote.quoteNumber && !maBaoGia.includes(quote.quoteNumber) ? ` · ${quote.quoteNumber}` : "";
     doc.text(`Số: ${maBaoGia}${soGN}`, { continued: true });
     // Theo lịch VN, không theo múi giờ tiến trình/ICU (XLSX-11) — cùng quy tắc với vnDateText của Excel.
@@ -187,7 +188,7 @@ export async function renderQuotePdf(quote: any) {
     let runningIdx = 0;
     (quote.sheets || []).forEach((sh: any, i: number) => {
       // Mỗi sheet mang MÃ RIÊNG (chỉ khi báo giá có >1 sheet) — đúng chuỗi bên trang Hoá đơn.
-      const maSheet = sheetCode(quote, soMa(sh, i), (quote.sheets || []).length);
+      const maSheet = sheetCodeXuat(quote, soMa(sh, i), (quote.sheets || []).length);
       const nhan = [sh.name, maSheet && maSheet !== maBaoGia ? maSheet : ""].filter(Boolean).join(" — ");
       if (nhan) {
         doc.moveDown(0.3);

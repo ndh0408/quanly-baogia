@@ -1,6 +1,6 @@
 // Phần THUẦN của bộ lọc Danh sách báo giá (chủ repo 2026-09-30: "bộ lọc … chưa đầy đủ và thông minh").
 import { describe, it, expect } from "vitest";
-import { LOC_RONG, demBoLoc, docTuUrl, ghiLenUrl, thamSoApi, parseTien, hienTien, khoangNgay, mauNgayDangKhop, ngayCucBo, MAU_NGAY, type BoLocDS } from "./locDanhSach";
+import { LOC_RONG, demBoLoc, demBoLocNgoaiNam, xoaBoLocGiuNam, namCuaLoc, dauNam, cuoiNam, GOI_Y_XOA_LOC, docTuUrl, ghiLenUrl, thamSoApi, parseTien, hienTien, khoangNgay, mauNgayDangKhop, ngayCucBo, MAU_NGAY, type BoLocDS } from "./locDanhSach";
 
 const day: BoLocDS = { q: "sao mai", status: ["draft", "converted"], cty: [1, 2], nguoi: [7], tu: "2026-09-01", den: "2026-09-30", tienTu: "100000000", tienDen: "1500000000", ghiChu: "has", mau: ["red", "blue"] };
 
@@ -39,6 +39,24 @@ describe("đếm + URL + API", () => {
     expect(demBoLoc({ ...LOC_RONG, tu: "2026-01-01" })).toBe(1);
     expect(demBoLoc({ ...LOC_RONG, mau: ["red", "blue"], ghiChu: "has" })).toBe(1);
     expect(demBoLoc({ ...LOC_RONG, q: "   " }), "ô tìm toàn khoảng trắng không phải bộ lọc").toBe(0);
+  });
+
+  it("NĂM ĐANG XEM (01/01–31/12 cùng năm) không tính là bộ lọc và 'Xóa bộ lọc' giữ nó; khoảng khác vẫn là bộ lọc", () => {
+    const nam26 = { ...LOC_RONG, tu: "2026-01-01", den: "2026-12-31" };
+    expect(namCuaLoc(nam26)).toBe("2026");
+    expect(demBoLocNgoaiNam(nam26)).toBe(0);
+    expect(demBoLoc(nam26), "đếm thô vẫn thấy ngày (view lược dùng)").toBe(1);
+    expect(demBoLocNgoaiNam({ ...nam26, status: ["draft"], q: "x" })).toBe(2);
+    expect(xoaBoLocGiuNam({ ...nam26, status: ["draft"], q: "x", mau: ["red"] })).toEqual(nam26);
+    for (const [tu, den] of [["2026-01-01", "2026-12-30"], ["2026-01-02", "2026-12-31"], ["2025-01-01", "2026-12-31"], ["2026-01-01", ""], ["", "2026-12-31"]]) {
+      const b = { ...LOC_RONG, tu, den, status: ["draft"] };
+      expect(namCuaLoc(b), `${tu}→${den}`).toBe("");
+      expect(demBoLocNgoaiNam(b), `${tu}→${den}`).toBe(2);
+      expect(xoaBoLocGiuNam(b), `${tu}→${den}`).toEqual(LOC_RONG);
+    }
+    expect(dauNam("2027")).toBe("2027-01-01");
+    expect(cuoiNam("2027")).toBe("2027-12-31");
+    expect(GOI_Y_XOA_LOC).toContain("không xóa dữ liệu nào");
   });
 
   it("ghiLenUrl ↔ docTuUrl là hai chiều của nhau; bộ lọc rỗng → URL rỗng", () => {

@@ -11,7 +11,7 @@ import { QuoteNote, type GhiChuThayDoi } from "../components/QuoteNote";
 import { BoLocBaoGia } from "../components/BoLocBaoGia";
 import { BangCuonNgang } from "../components/BangCuonNgang";
 import { ChonNam, docNamDaNho, ghiNamDaNho } from "../components/ChonNam";
-import { LOC_RONG, demBoLoc, docTuUrl, ghiLenUrl, thamSoApi, type BoLocDS } from "../lib/locDanhSach";
+import { LOC_RONG, demBoLoc, demBoLocNgoaiNam, xoaBoLocGiuNam, dauNam, cuoiNam, namCuaLoc, GOI_Y_XOA_LOC, docTuUrl, ghiLenUrl, thamSoApi, type BoLocDS } from "../lib/locDanhSach";
 
 // Port "Danh sách báo giá" (renderList) — bê ĐẦY ĐỦ: tìm thông minh (debounce) + bộ lọc (trạng thái, người tạo, công ty,
 // ngày, tổng tiền, ghi chú/màu — components/BoLocBaoGia) + SORT mọi cột + phân trang + LƯU bộ lọc vào URL
@@ -32,15 +32,8 @@ const tongChuaVat = (r: QuoteRow): number | null => r.subtotal ?? null;
 const SORT_MOI = ["title", "toCompany", "status", "company", "creator", "customerCode"];
 // BỘ CHỌN NĂM (2026-11-26, "cả danh sách báo giá … tất cả luôn"): nút năm = bộ lọc NGÀY BÁO GIÁ trọn năm đó (01/01–31/12),
 // dùng lại đúng hai ô Từ/Đến đã có — không thêm khoá URL mới, link dán cho nhau vẫn mở đúng. Năm đang xem nhớ trên máy
-// này: mở lại trang (không có ngày trên URL) là về đúng năm đó.
+// này: mở lại trang (không có ngày trên URL) là về đúng năm đó. "Xóa bộ lọc" GIỮ năm (lib/locDanhSach `xoaBoLocGiuNam`).
 const KHOA_NAM_BG = "quanly.baoGia.nam";
-const dauNam = (y: string) => `${y}-01-01`;
-const cuoiNam = (y: string) => `${y}-12-31`;
-/** Năm mà bộ lọc ngày đang phủ TRỌN (đúng 01/01–31/12 cùng năm); khoảng ngày khác → "". */
-const namCuaLoc = (b: { tu: string; den: string }): string => {
-  const y = b.tu.slice(0, 4);
-  return /^\d{4}$/.test(y) && b.tu === dauNam(y) && b.den === cuoiNam(y) ? y : "";
-};
 const PAGE_SIZE = 20;
 
 export function QuoteListPage({ me }: { me: Me }) {
@@ -103,10 +96,12 @@ export function QuoteListPage({ me }: { me: Me }) {
     return stripped ? { ...LOC_RONG, q: l.q, status: l.status, tu: l.tu, den: l.den } : { ...l, ...coNam };
   });
   const datLoc = (p: Partial<BoLocDS>) => setLoc((c) => ({ ...c, ...p }));
-  const xoaLoc = () => setLoc(LOC_RONG);
-  const dangLoc = demBoLoc(loc) > 0;
+  // View đầy đủ: năm đang xem là "thư mục", không phải bộ lọc — "Xóa bộ lọc" không bỏ nó và không đếm nó. View lược không
+  // có bộ chọn năm nên ô ngày ở đó là bộ lọc thường.
+  const xoaLoc = () => setLoc((c) => (stripped ? LOC_RONG : xoaBoLocGiuNam(c)));
+  const dangLoc = (stripped ? demBoLoc(loc) : demBoLocNgoaiNam(loc)) > 0;
   const namDangXem = namCuaLoc(loc);
-  // Nhớ theo ĐÚNG thứ đang hiện: chọn năm → nhớ; Xóa tất cả / sửa tay ngày sang khoảng khác → quên.
+  // Nhớ theo ĐÚNG thứ đang hiện: chọn năm → nhớ; chọn "Tất cả" / sửa tay ngày sang khoảng khác → quên.
   useEffect(() => { if (!stripped) ghiNamDaNho(KHOA_NAM_BG, namDangXem); }, [namDangXem, stripped]);
   const chonNamBG = (y: string) => datLoc(y ? { tu: dauNam(y), den: cuoiNam(y) } : { tu: "", den: "" });
   const sortHopLe = (s: string | null): s is string => !!s && (SORT_CU.includes(s) || (!stripped && SORT_MOI.includes(s)));
@@ -225,7 +220,7 @@ export function QuoteListPage({ me }: { me: Me }) {
           </select>
           <label className="inv-date-filter"><span>Từ</span><input name="tu" type="date" aria-label="Ngày báo giá từ" value={loc.tu} max={loc.den || undefined} onChange={(e) => datLoc({ tu: e.target.value })} /></label>
           <label className="inv-date-filter"><span>Đến</span><input name="den" type="date" aria-label="Ngày báo giá đến" value={loc.den} min={loc.tu || undefined} onChange={(e) => datLoc({ den: e.target.value })} /></label>
-          <button className="btn btn-sm btn-ghost" type="button" onClick={xoaLoc} disabled={!dangLoc}>Xóa lọc</button>
+          <button className="btn btn-sm btn-ghost" type="button" onClick={xoaLoc} disabled={!dangLoc} title={GOI_Y_XOA_LOC}>Xóa bộ lọc</button>
           {can("quote:create") && <button className="btn btn-primary" onClick={() => { location.hash = "#/new"; }}>+ Tạo báo giá</button>}
         </div>
       ) : (
@@ -248,8 +243,9 @@ export function QuoteListPage({ me }: { me: Me }) {
         <div className="skeleton-wrap">{Array.from({ length: 6 }).map((_, i) => <div className="skeleton-row" key={i} />)}</div>
       ) : rows.length === 0 ? (
         <div className="empty">
-          {dangLoc ? "Không tìm thấy báo giá phù hợp." : "Chưa có báo giá nào."}
-          {dangLoc && <div style={{ marginTop: 12 }}><button className="btn btn-sm" onClick={xoaLoc}>Xóa tất cả bộ lọc</button></div>}
+          {dangLoc ? "Không tìm thấy báo giá phù hợp." : !stripped && namDangXem ? `Năm ${namDangXem} chưa có báo giá nào.` : "Chưa có báo giá nào."}
+          {dangLoc && <div style={{ marginTop: 12 }}><button className="btn btn-sm" onClick={xoaLoc} title={GOI_Y_XOA_LOC}>Xóa bộ lọc</button></div>}
+          {!dangLoc && !stripped && namDangXem && <div style={{ marginTop: 12 }}><button className="btn btn-sm" onClick={() => chonNamBG("")}>Xem tất cả các năm</button></div>}
           {!dangLoc && can("quote:create") && <div style={{ marginTop: 12 }}><button className="btn btn-primary" onClick={() => { location.hash = "#/new"; }}>+ Tạo báo giá</button></div>}
         </div>
       ) : isMobile ? (

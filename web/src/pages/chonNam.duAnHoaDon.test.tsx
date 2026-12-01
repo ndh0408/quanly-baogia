@@ -63,13 +63,13 @@ describe("Quản lý dự án — bộ chọn năm", () => {
     expect(chuBang(hop)).toHaveLength(1);
     expect(nutNam(hop)[2].getAttribute("aria-pressed")).toBe("true");
   });
-  it("'Xóa lọc' KHÔNG bỏ năm (năm là thư mục đang xem, không phải bộ lọc tạm)", async () => {
+  it("'Xóa bộ lọc' KHÔNG bỏ năm (năm là thư mục đang xem, không phải bộ lọc tạm)", async () => {
     const hop = await mo(<ProjectsPage me={ME} />);
     await bam(nutNam(hop)[1]);
     const o = hop.querySelector('input[name="q"]') as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     act(() => { setter.call(o, "zzz"); o.dispatchEvent(new Event("input", { bubbles: true })); });
-    await bam([...hop.querySelectorAll("button")].find((b) => b.textContent === "Xóa lọc")!);
+    await bam([...hop.querySelectorAll("button")].find((b) => b.textContent === "Xóa bộ lọc")!);
     expect(chuBang(hop)).toHaveLength(1);
     expect(chuBang(hop)[0]).toContain("Dự án mới");
   });

@@ -53,6 +53,29 @@ export function sheetCode(q: CodeQuote, codeNo: number, total: number): string {
   return total > 1 ? `${base}_${String(codeNo).padStart(2, "0")}` : base;
 }
 
+/**
+ * NHÃN MÃ TRONG FILE XUẤT (tên file + ô "Số:" trong Excel/PDF): báo giá chưa chốt ghi "BG <số BG>", KHÔNG "NHÁP".
+ *
+ * Chủ repo chuyển lời phòng kinh doanh 2026-12-01: "đổi giùm chị chữ NHAP thành chữ BG" — "đổi khi xuất file á". File
+ * này đi thẳng tới khách; chữ "nháp" trên báo giá gửi khách đọc như bản chưa nghiêm túc. TRONG APP vẫn là "NHÁP …" (cột mã
+ * chữ xám) để nội bộ nhìn là biết bản chưa chốt — nên đây là hàm RIÊNG chứ không đổi `codeLabel`.
+ *
+ * KHÔNG dùng hàm này cho thứ gì được TRA NGƯỢC (Nhân sự, hoá đơn, chọn báo giá của hoá đơn đầu vào): chúng khớp bằng
+ * chuỗi của `codeLabel` / `sheetCode`. Báo giá đã chốt (có mã) thì hai bộ hàm ra Y HỆT nhau.
+ */
+export const NHAN_XUAT = "BG";
+
+export function codeLabelXuat(q: CodeQuote): string {
+  if (laNhap(q)) return q.quoteNumber ? `${NHAN_XUAT} ${q.quoteNumber}` : NHAN_XUAT;
+  return codeLabel(q);
+}
+
+/** Như `sheetCode` nhưng dựng trên `codeLabelXuat` — mã của từng tab trong file gửi khách. */
+export function sheetCodeXuat(q: CodeQuote, codeNo: number, total: number): string {
+  const base = codeLabelXuat(q);
+  return total > 1 ? `${base}_${String(codeNo).padStart(2, "0")}` : base;
+}
+
 /** `codeNo` đã cấp, hoặc vị trí + 1 cho dữ liệu cũ chưa backfill. Một chỗ quyết định, mọi nơi dùng. */
 export const soMa = (sh: { codeNo?: number | null } | null | undefined, i: number) =>
   sh && sh.codeNo != null && sh.codeNo > 0 ? sh.codeNo : i + 1;

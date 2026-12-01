@@ -9,6 +9,7 @@ import { LOAI_BANG, canhBaoKhoan, fmtNgayThuan, fmtSoLuong, hinhThucCua, tenBang
 import { HopKhoanChi } from "../components/HopKhoanChi";
 import { BangCuonNgang } from "../components/BangCuonNgang";
 import { ChonNam, demTheoNam, namHieuLuc, useNamDaNho } from "../components/ChonNam";
+import { GOI_Y_XOA_LOC } from "../lib/locDanhSach";
 
 // Trang HÓA ĐƠN ĐẦU VÀO (kế toán) — chủ repo 2026-09-30: "trang của những cái nào đã duyệt ở phần nội bộ".
 // Mỗi HÀNG bảng nội bộ của báo giá (Chi phí HCM · Phí khách hàng · Báo giá Hà Nội) mà người có quyền duyệt đã
@@ -145,7 +146,7 @@ export function InvoicesInPage({ me }: { me: Me }) {
   const tatCa = data?.data ?? KHONG_HANG;   // mảng cố định: `?? []` đẻ mảng MỚI mỗi lượt vẽ → useMemo bên dưới tính lại mỗi lần
   // Bộ chọn năm ("thư mục theo năm", nhớ trên máy này): NĂM DỰ ÁN của báo giá chứa khoản (năm chốt, chưa chốt thì năm
   // ngày báo giá — máy chủ tính, src/inputInvoices.ts). Lọc TRƯỚC mọi bộ lọc khác, nên thẻ tiền / số đếm / "Cần chú ý"
-  // đều là của năm đang xem. Không bị "Xóa tất cả" bỏ đi.
+  // đều là của năm đang xem. Không bị "Xóa bộ lọc" bỏ đi.
   const [namChon, chonNam] = useNamDaNho("quanly.hoaDonVao.nam");
   const cacNam = useMemo(() => demTheoNam(tatCa, (r) => r.projectYear), [tatCa]);
   const nam = namHieuLuc(namChon, cacNam);
@@ -262,7 +263,7 @@ export function InvoicesInPage({ me }: { me: Me }) {
           <label className="inv-date-filter"><span>Duyệt từ ngày</span><input type="date" name="tu" value={b.tu} max={b.den || undefined} onChange={(e) => dat({ tu: e.target.value })} /></label>
           <label className="inv-date-filter"><span>Đến ngày</span><input type="date" name="den" value={b.den} min={b.tu || undefined} onChange={(e) => dat({ den: e.target.value })} /></label>
           <span className="spacer" />
-          <button className="btn btn-sm btn-ghost" type="button" disabled={!soBoLoc} onClick={xoaLoc}>Xóa tất cả{soBoLoc ? <span className="inv-filter-count">{soBoLoc}</span> : null}</button>
+          <button className="btn btn-sm btn-ghost" type="button" disabled={!soBoLoc} onClick={xoaLoc} title={GOI_Y_XOA_LOC}>Xóa bộ lọc{soBoLoc ? <span className="inv-filter-count">{soBoLoc}</span> : null}</button>
         </div>
       </div>
 
@@ -290,7 +291,7 @@ export function InvoicesInPage({ me }: { me: Me }) {
             <div className="empty">
               {!coHangDuyet && !b.chuY && !soBoLoc
                 ? <>Chưa có hàng nào được duyệt ở bảng nội bộ.{soChuY > 0 && <> Có {soChuY} khoản cần chú ý — bấm thẻ “Cần chú ý” để xem.</>}</>
-                : <>Không có khoản nào khớp bộ lọc.{soBoLoc > 0 && <div style={{ marginTop: 10 }}><button className="btn btn-sm" onClick={xoaLoc}>Xóa tất cả bộ lọc</button></div>}</>}
+                : <>Không có khoản nào khớp bộ lọc.{soBoLoc > 0 && <div style={{ marginTop: 10 }}><button className="btn btn-sm" onClick={xoaLoc} title={GOI_Y_XOA_LOC}>Xóa bộ lọc</button></div>}</>}
             </div>
           ) : (
             <>

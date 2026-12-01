@@ -1,4 +1,4 @@
-import { sheetCode, soMa } from "./quoteCode.js";
+import { sheetCodeXuat, soMa } from "./quoteCode.js";
 import ExcelJS from "exceljs";
 import path from "node:path";
 import { readFileSync } from "node:fs";
@@ -631,7 +631,8 @@ function fillSheetData(ws: any, cfg: any, quote: any, sheet: any, vatPct: any, s
   // MÃ SẢN XUẤT CỦA CHÍNH SHEET NÀY, không phải số GN của cả báo giá: mỗi tab Excel mang mã riêng
   // ("FP_A26_003_02") để khớp với trang Hoá đơn và với màn hình soạn. Tính MỘT lần ở đây: GN in ở ô
   // riêng (`cells.quoteNumber`), Colorfull in thành dòng cuối khối "Kính gửi" (`toBlockFormat`).
-  const maSheet = sheetCode(quote, soMa(sheet, sheetIdx), tongSheet) || quote.quoteNumber || "";
+  // Bản XUẤT của mã (`sheetCodeXuat`): báo giá chưa chốt ghi "BG GN26045_01", không "NHÁP …" — file này tới tay khách.
+  const maSheet = sheetCodeXuat(quote, soMa(sheet, sheetIdx), tongSheet) || quote.quoteNumber || "";
   // Combined recipient block (e.g. CLF "Kính gửi: Cty X  Mr/Ms Y  Email: Z")
   if (c.toBlockCell) {
     // ── MÃ BÁO GIÁ LÀ DÒNG CUỐI CỦA KHỐI "KÍNH GỬI", KHÔNG PHẢI HÀNG RIÊNG ─────────────────────────

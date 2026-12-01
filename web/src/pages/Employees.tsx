@@ -72,7 +72,7 @@ export function EmployeesPage({ me, query, onQuery }: { me: Me; query: string; o
         {query && (
           <span className="badge" title="Kết quả đang lọc theo ô tìm kiếm trên đầu trang">
             Đang lọc: “{query}”
-            {onQuery && <button type="button" className="ky-undo" aria-label="Xóa lọc" style={{ marginLeft: 4 }} onClick={() => onQuery("")}>✕</button>}
+            {onQuery && <button type="button" className="ky-undo" aria-label="Xóa bộ lọc" title="Xóa bộ lọc — không xóa dữ liệu nào" style={{ marginLeft: 4 }} onClick={() => onQuery("")}>✕</button>}
           </span>
         )}
         <span className="spacer" />

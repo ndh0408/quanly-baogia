@@ -142,7 +142,7 @@ describe("Danh sách báo giá — bộ lọc đầy đủ (view đầy đủ)",
     expect(urlHienTai().get("status")).toBe("converted");
     await bam(nutChu("Có ghi chú"));
     expect(urlHienTai().get("note")).toBe("has");
-    await bam(nutChu("Xóa tất cả"));
+    await bam(nutChu("Xóa bộ lọc"));
     expect(location.hash, "xoá hết thì URL sạch").toBe("#/list");
     act(() => root!.unmount()); root = null; hop.remove(); document.body.innerHTML = ""; h.goi.length = 0;
 
@@ -154,7 +154,7 @@ describe("Danh sách báo giá — bộ lọc đầy đủ (view đầy đủ)",
     expect(nutChu("Có ghi chú").getAttribute("aria-pressed")).toBe("true");
     expect(hop.querySelector('button.bl-mau[aria-label^="Màu Đỏ"]')!.getAttribute("aria-pressed")).toBe("true");
     expect((hop.querySelector('input[aria-label="Tổng đến"]') as HTMLInputElement).value).toBe("200");
-    expect(nutChu("Xóa tất cả").querySelector(".inv-filter-count")!.textContent, "trạng thái + công ty + người tạo + ngày + tiền + ghi chú/màu").toBe("6");
+    expect(nutChu("Xóa bộ lọc").querySelector(".inv-filter-count")!.textContent, "trạng thái + công ty + người tạo + ngày + tiền + ghi chú/màu").toBe("6");
   });
 
   it("link có giá trị RÁC (màu lạ, ngày sai, số âm) → bỏ phần rác, trang vẫn mở bình thường", async () => {
@@ -175,12 +175,12 @@ describe("Danh sách báo giá — bộ lọc đầy đủ (view đầy đủ)",
     expect(cuoi()).toMatchObject({ q: "sao mai hcm", status: "draft" });
   });
 
-  it("KHÔNG có kết quả: báo rõ + nút 'Xóa tất cả bộ lọc' đưa danh sách về; không lọc mà rỗng thì mời tạo báo giá", async () => {
+  it("KHÔNG có kết quả: báo rõ + nút 'Xóa bộ lọc' đưa danh sách về; không lọc mà rỗng thì mời tạo báo giá", async () => {
     h.rows = [];
     await mo(QUYEN_DAY_DU, "#/list?status=lost");
     expect(hop.querySelector(".empty")!.textContent).toContain("Không tìm thấy báo giá phù hợp.");
     h.rows = [dong(1)];
-    await bam(nutChu("Xóa tất cả bộ lọc"));
+    await bam(nutChu("Xóa bộ lọc"));
     expect(hop.querySelectorAll("tbody tr.qrow")).toHaveLength(1);
     expect(location.hash).toBe("#/list");
     act(() => root!.unmount()); root = null; hop.remove(); document.body.innerHTML = "";
@@ -188,7 +188,7 @@ describe("Danh sách báo giá — bộ lọc đầy đủ (view đầy đủ)",
     await mo();
     expect(hop.querySelector(".empty")!.textContent).toContain("Chưa có báo giá nào.");
     expect(hop.querySelector(".empty")!.textContent).toContain("+ Tạo báo giá");
-    expect(hop.querySelector(".empty")!.textContent).not.toContain("Xóa tất cả bộ lọc");
+    expect(hop.querySelector(".empty")!.textContent).not.toContain("Xóa bộ lọc");
   });
 
   it("/quotes/facets LỖI (máy chủ bản cũ, mạng) → danh sách vẫn chạy, chip chỉ thiếu số, không báo lỗi đỏ", async () => {
@@ -279,7 +279,7 @@ describe("Danh sách báo giá — VIEW LƯỢC (account HN / tài khoản chi p
     }
   });
 
-  it("lọc trạng thái + ngày vẫn chạy (cả hai là thứ họ thấy trên dòng); 'Xóa lọc' xoá", async () => {
+  it("lọc trạng thái + ngày vẫn chạy (cả hai là thứ họ thấy trên dòng); 'Xóa bộ lọc' xoá", async () => {
     await mo(QUYEN_HN);
     go(hop.querySelector('select[aria-label="Lọc theo trạng thái"]') as HTMLSelectElement, "converted");
     await cho();
@@ -287,7 +287,7 @@ describe("Danh sách báo giá — VIEW LƯỢC (account HN / tài khoản chi p
     go(hop.querySelector('input[aria-label="Ngày báo giá từ"]') as HTMLInputElement, "2026-09-01");
     await cho();
     expect(cuoi()).toMatchObject({ status: "converted", from: "2026-09-01" });
-    await bam(nutChu("Xóa lọc"));
+    await bam(nutChu("Xóa bộ lọc"));
     expect(Object.keys(cuoi())).not.toContain("status");
     expect(Object.keys(cuoi())).not.toContain("from");
   });
@@ -342,6 +342,43 @@ describe("Danh sách báo giá — bộ chọn NĂM (2026-11-26)", () => {
     await bam(nutNam()[0]);
     expect(Object.keys(cuoi())).not.toContain("from");
     expect(localStorage.getItem("quanly.baoGia.nam")).toBeNull();
+  });
+  // Chủ repo chuyển lời 2026-12-01: chọn năm 2026 xong nút hiện "Xóa tất cả 1" → "lỡ tay nhấn vô là ăn cám sao". Nút nay tên
+  // "Xóa bộ lọc", có chữ gợi ý "không xóa dữ liệu nào", KHÔNG đếm năm và KHÔNG bỏ năm (y như Quản lý dự án / Hóa đơn).
+  it("'Xóa bộ lọc': năm không tính là bộ lọc, bấm thì bỏ bộ lọc khác nhưng GIỮ năm đang xem", async () => {
+    await mo();
+    await bam(nutNam()[1]);
+    const nut = () => nutChu("Xóa bộ lọc");
+    expect(nut().disabled, "chỉ chọn năm → chưa có bộ lọc nào để xoá").toBe(true);
+    expect(nut().querySelector(".inv-filter-count")).toBeNull();
+    expect(nut().title).toContain("không xóa dữ liệu nào");
+    await bam(chipTT("Đã chốt"));
+    expect(nut().querySelector(".inv-filter-count")!.textContent).toBe("1");
+    await bam(nut());
+    expect(Object.keys(cuoi())).not.toContain("status");
+    expect(cuoi()).toMatchObject({ from: "2026-01-01", to: "2026-12-31" });
+    expect(nutNam()[1].getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem("quanly.baoGia.nam")).toBe("2026");
+    expect(hop.textContent).not.toContain("Xóa tất cả");
+  });
+  it("khoảng ngày KHÔNG trọn năm vẫn là bộ lọc: được đếm và bị xoá", async () => {
+    await mo(QUYEN_DAY_DU, "#/list?from=2026-09-01&to=2026-09-30");
+    expect(nutChu("Xóa bộ lọc").querySelector(".inv-filter-count")!.textContent).toBe("1");
+    await bam(nutChu("Xóa bộ lọc"));
+    expect(Object.keys(cuoi())).not.toContain("from");
+    expect(Object.keys(cuoi())).not.toContain("to");
+  });
+  it("năm đang xem KHÔNG có báo giá: nói rõ năm nào + nút xem tất cả các năm (không mời 'Xóa bộ lọc' khi chẳng lọc gì)", async () => {
+    await mo();
+    h.rows = [];
+    await bam(nutNam()[2]);
+    const trong = hop.querySelector(".empty")!;
+    expect(trong.textContent).toContain("Năm 2025 chưa có báo giá nào.");
+    expect(trong.textContent).not.toContain("Xóa bộ lọc");
+    h.rows = [dong(1)];
+    await bam([...trong.querySelectorAll("button")].find((b) => b.textContent === "Xem tất cả các năm")!);
+    expect(Object.keys(cuoi())).not.toContain("from");
+    expect(hop.querySelectorAll("tbody tr.qrow")).toHaveLength(1);
   });
   it("view lược KHÔNG có bộ chọn năm (không có số đếm) và không tự áp năm đã nhớ", async () => {
     localStorage.setItem("quanly.baoGia.nam", "2025");

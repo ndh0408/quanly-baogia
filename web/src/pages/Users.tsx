@@ -88,7 +88,7 @@ export function UsersPage({ me, onPreview }: { me: Me; onPreview?: (perms: strin
           <option value="pending">Chờ kích hoạt</option>
           <option value="locked">Đã khóa</option>
         </select>
-        <button className="btn btn-sm btn-ghost" disabled={!hasFilter} onClick={clearFilters}>Xóa lọc</button>
+        <button className="btn btn-sm btn-ghost" disabled={!hasFilter} onClick={clearFilters}>Xóa bộ lọc</button>
         <button className="btn btn-primary" onClick={() => setModal({ t: "invite" })}>+ Thêm nhân viên</button>
       </div>
       {err && <div className="err">⚠ {err} <button className="btn btn-sm" onClick={() => refetch()}>Thử lại</button></div>}
@@ -98,7 +98,7 @@ export function UsersPage({ me, onPreview }: { me: Me; onPreview?: (perms: strin
         <div className="empty">
           {rows.length === 0
             ? <>Chưa có nhân viên nào. <button className="btn btn-primary" onClick={() => setModal({ t: "invite" })}>+ Thêm nhân viên</button></>
-            : <>Không có nhân viên nào khớp bộ lọc. <button className="btn btn-sm btn-ghost" onClick={clearFilters}>Xóa lọc</button></>}
+            : <>Không có nhân viên nào khớp bộ lọc. <button className="btn btn-sm btn-ghost" onClick={clearFilters}>Xóa bộ lọc</button></>}
         </div>
       ) : (
         <>

@@ -25,9 +25,39 @@ export type BoLocDS = {
 
 export const LOC_RONG: BoLocDS = { q: "", status: [], cty: [], nguoi: [], tu: "", den: "", tienTu: "", tienDen: "", ghiChu: "", mau: [] };
 
-/** Số NHÓM đang lọc (hiện trên nút "Xóa tất cả (n)"): ngày, tiền, ghi chú+màu mỗi thứ tính một nhóm. */
+/** Số NHÓM đang lọc (hiện trên nút "Xóa bộ lọc (n)"): ngày, tiền, ghi chú+màu mỗi thứ tính một nhóm. */
 export function demBoLoc(b: BoLocDS): number {
   return [b.q.trim() !== "", b.status.length > 0, b.cty.length > 0, b.nguoi.length > 0, !!(b.tu || b.den), !!(b.tienTu || b.tienDen), !!(b.ghiChu || b.mau.length)].filter(Boolean).length;
+}
+
+// NĂM ĐANG XEM = khoảng ngày báo giá phủ TRỌN một năm (01/01–31/12). Bộ chọn năm (components/ChonNam) đặt đúng hai ô Từ/Đến
+// này — không có khoá URL riêng, link dán cho nhau vẫn mở đúng năm.
+export const dauNam = (y: string) => `${y}-01-01`;
+export const cuoiNam = (y: string) => `${y}-12-31`;
+/** Năm mà bộ lọc ngày đang phủ TRỌN (đúng 01/01–31/12 cùng năm); khoảng ngày khác → "". */
+export const namCuaLoc = (b: { tu: string; den: string }): string => {
+  const y = b.tu.slice(0, 4);
+  return /^\d{4}$/.test(y) && b.tu === dauNam(y) && b.den === cuoiNam(y) ? y : "";
+};
+
+/**
+ * Như `demBoLoc` nhưng NĂM ĐANG XEM không tính là bộ lọc — năm là "thư mục" đang mở (y như Quản lý dự án / Hóa đơn), nút
+ * "Xóa bộ lọc" không bỏ nó. Chủ repo chuyển lời 2026-12-01: chọn năm 2026 xong nút hiện "Xóa tất cả 1" làm người dùng tưởng
+ * có thứ gì sắp bị xoá ("lỡ tay nhấn vô là ăn cám sao"). Khoảng ngày KHÁC trọn năm vẫn là bộ lọc như cũ.
+ */
+export function demBoLocNgoaiNam(b: BoLocDS): number {
+  return demBoLoc(namCuaLoc(b) ? { ...b, tu: "", den: "" } : b);
+}
+
+/**
+ * Chữ gợi ý (rê chuột) của nút "Xóa bộ lọc" ở MỌI trang danh sách. Tên nút trước đây là "Xóa tất cả" — người dùng đọc thành
+ * "xoá tất cả báo giá" (chủ repo chuyển lời 2026-12-01: "đổi tên thành xóa bộ lọc đi chứ xóa tất cả họ không hiểu").
+ */
+export const GOI_Y_XOA_LOC = "Chỉ bỏ các điều kiện lọc để hiện lại danh sách — không xóa dữ liệu nào";
+
+/** Bỏ mọi bộ lọc, GIỮ năm đang xem (nếu khoảng ngày đang phủ trọn một năm). */
+export function xoaBoLocGiuNam(b: BoLocDS): BoLocDS {
+  return namCuaLoc(b) ? { ...LOC_RONG, tu: b.tu, den: b.den } : LOC_RONG;
 }
 
 const csv = (s: string | null) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);

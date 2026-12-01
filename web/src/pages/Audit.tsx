@@ -4,9 +4,10 @@ import { api, ApiError, type AuditEntry } from "../lib/api";
 import { dash, fmtDateTime } from "../lib/format";
 import { useIsMobile } from "../lib/ui";
 import { useTrangAnToan } from "../lib/phienBan";
+import { GOI_Y_XOA_LOC } from "../lib/locDanhSach";
 
 // Port "Nhật ký hoạt động" (renderAuditLog) — bê ĐẦY ĐỦ: lọc theo Hoạt động/Đối tượng/Khoảng
-// ngày (Từ–Đến) + Xóa lọc + phân trang + nhãn tiếng Việt + skeleton/empty/error. Read-only.
+// ngày (Từ–Đến) + Xóa bộ lọc + phân trang + nhãn tiếng Việt + skeleton/empty/error. Read-only.
 // Bảo mật: gate audit:view (Shell nav + /api/audit server).
 // Phải phủ ĐỦ mọi mã `audit(req, "…")` mà máy chủ ghi: ô lọc "Hoạt động" là <select> dựng THUẦN từ
 // bảng này (không có ô nhập tự do), nên mã thiếu ở đây = admin không có cách nào lọc ra, và cột
@@ -218,7 +219,7 @@ export function AuditPage() {
         </select>
         <label className="inline-field">Từ <input name="from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="inline-field">Đến <input name="to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <button className="btn btn-sm btn-ghost" type="button" onClick={clear} disabled={!hasFilter}>Xóa lọc</button>
+        <button className="btn btn-sm btn-ghost" type="button" onClick={clear} disabled={!hasFilter} title={GOI_Y_XOA_LOC}>Xóa bộ lọc</button>
       </div>
 
       {err && <div className="err">⚠ {err} <button className="btn btn-sm" onClick={() => refetch()}>Thử lại</button></div>}

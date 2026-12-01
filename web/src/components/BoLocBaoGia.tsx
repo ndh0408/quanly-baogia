@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChonNhieu } from "./ChonNhieu";
 import type { QuoteFacets } from "../lib/api";
 import { MAU_GHI_CHU, NHAN_MAU } from "../lib/ghiChuMau";
-import { demBoLoc, hienTien, khoangNgay, mauNgayDangKhop, MAU_NGAY, parseTien, type BoLocDS, type KhoaMauNgay } from "../lib/locDanhSach";
+import { demBoLocNgoaiNam, GOI_Y_XOA_LOC, hienTien, khoangNgay, mauNgayDangKhop, MAU_NGAY, parseTien, type BoLocDS, type KhoaMauNgay } from "../lib/locDanhSach";
 
 // BỘ LỌC ĐẦY ĐỦ của Danh sách báo giá (chủ repo 2026-09-30: "bộ lọc … chưa đầy đủ và thông minh"). Hai hàng, cùng bố cục
 // với trang Hóa đơn đầu ra:
@@ -25,7 +25,8 @@ export function BoLocBaoGia({ loc, dat, xoa, facets: duLieuDem, meId }: {
   // Số đếm chỉ dùng khi ĐÚNG hình dạng: phản hồi lạ (máy chủ bản cũ trong lúc triển khai, proxy trả trang lỗi…) không được
   // làm sập cả trang danh sách — bộ lọc vẫn dùng bình thường, chỉ thiếu con số.
   const facets = duLieuDem && Array.isArray(duLieuDem.status) && duLieuDem.note && Array.isArray(duLieuDem.creators) && Array.isArray(duLieuDem.companies) ? duLieuDem : undefined;
-  const dem = demBoLoc(loc);
+  // Năm đang xem (bộ chọn năm phía trên) KHÔNG tính: nó là thư mục đang mở, "Xóa bộ lọc" giữ nguyên nó.
+  const dem = demBoLocNgoaiNam(loc);
   const dTT = Object.fromEntries((facets?.status ?? []).map((x) => [x.value, x.count]));
   const soCu = TT_CU.reduce((a, k) => a + (dTT[k] ?? 0), 0);
   const coCu = loc.status.some((s) => TT_CU.includes(s));
@@ -51,7 +52,7 @@ export function BoLocBaoGia({ loc, dat, xoa, facets: duLieuDem, meId }: {
   // giá đầu tiên chỉ ló 66px (đo 2026-10-06). Thu gọn còn chip trạng thái + nút "Bộ lọc khác"; số trên nút = số nhóm lọc đang bật
   // mà đang bị giấu (người tạo, công ty, ngày, tiền, ghi chú) — để không ai quên mình đang lọc. Màn rộng hơn: nút ẩn, luôn hiện đủ.
   const [moRong, setMoRong] = useState(false);
-  const demAn = demBoLoc({ ...loc, q: "", status: [] });
+  const demAn = demBoLocNgoaiNam({ ...loc, q: "", status: [] });
   const idThem = useId();
 
   return (
@@ -117,7 +118,8 @@ export function BoLocBaoGia({ loc, dat, xoa, facets: duLieuDem, meId }: {
         </span>
 
         <span className="spacer" />
-        <button className="btn btn-sm btn-ghost" type="button" disabled={!dem} onClick={xoa}>Xóa tất cả{dem ? <span className="inv-filter-count">{dem}</span> : null}</button>
+        {/* "Xóa BỘ LỌC", không "Xóa tất cả" — tên cũ bị đọc thành xoá hết báo giá (chủ repo chuyển lời 2026-12-01). */}
+        <button className="btn btn-sm btn-ghost" type="button" disabled={!dem} onClick={xoa} title={GOI_Y_XOA_LOC}>Xóa bộ lọc{dem ? <span className="inv-filter-count">{dem}</span> : null}</button>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Me, type PermCatalog, type User } from "../lib/api";
 import { errMsg } from "../lib/format";
 import { toast, confirmModal } from "../lib/ui";
+import { GOI_Y_XOA_LOC } from "../lib/locDanhSach";
 
 // "Phân quyền" — (1) ma trận Vai trò × Khả năng SỬA ĐƯỢC (phân quyền ĐỘNG): admin tick/bỏ quyền cho
 // từng vai trò rồi Lưu; 'admin' KHÓA (luôn đủ quyền). (2) gán vai trò cho từng nhân viên.
@@ -178,7 +179,7 @@ export function PermissionsPage({ me }: { me: Me }) {
       <h3 style={{ marginTop: 26 }}>Gán vai trò nhân viên</h3>
       <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "8px 0" }}>
         <input name="q" type="search" className="perm-user-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên hoặc username…" aria-label="Tìm nhân viên" />
-        <button className="btn btn-sm btn-ghost" disabled={!q} onClick={() => setQ("")}>Xóa lọc</button>
+        <button className="btn btn-sm btn-ghost" disabled={!q} onClick={() => setQ("")} title={GOI_Y_XOA_LOC}>Xóa bộ lọc</button>
       </div>
       <div className="list-wrap">
         <table className="list-table">
