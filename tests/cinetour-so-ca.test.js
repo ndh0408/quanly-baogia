@@ -34,9 +34,10 @@ describe("bốn mẫu CINETOUR — cấu hình", () => {
   it("mỗi mẫu có tệp, có cột Số Ca đúng chỗ, công thức Thành Tiền đủ thừa số", () => {
     const mong = {
       [MA.gnKhong]: { cot: { quantity: "E", shifts: "F", unitPrice: "G", amount: "H" }, days: undefined, ct: "G12*E12*F12" },
-      [MA.gnCo]: { cot: { quantity: "E", days: "F", shifts: "G", unitPrice: "H", amount: "I" }, ct: "H12*E12*F12*G12" },
+      // Có ngày: SỐ CA TRƯỚC SỐ NGÀY (kế toán đề nghị 2026-12-10).
+      [MA.gnCo]: { cot: { quantity: "E", shifts: "F", days: "G", unitPrice: "H", amount: "I" }, ct: "H12*E12*F12*G12" },
       [MA.clfKhong]: { cot: { detail: "D", quantity: "F", shifts: "G", unitPrice: "H", amount: "I" }, days: undefined, ct: "H12*F12*G12" },
-      [MA.clfCo]: { cot: { detail: "D", quantity: "F", days: "G", shifts: "H", unitPrice: "I", amount: "J" }, ct: "I12*F12*G12*H12" },
+      [MA.clfCo]: { cot: { detail: "D", quantity: "F", shifts: "G", days: "H", unitPrice: "I", amount: "J" }, ct: "I12*F12*G12*H12" },
     };
     for (const [ma, m] of Object.entries(mong)) {
       const c = getConfig(ma);
@@ -223,14 +224,15 @@ describe("PDF — có cột Số ca, tiền khớp máy chủ", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("CINETOUR có ngày: in cột \"Số ngày\" + \"Số ca\"; Thành tiền từng hàng và tổng khớp computeQuoteTotals", async () => {
+  it("CINETOUR có ngày: in cột \"Số ca\" TRƯỚC \"Số ngày\"; Thành tiền từng hàng và tổng khớp computeQuoteTotals", async () => {
     const sh = sheetMau(MA.gnCo, true, { groupSubtotal: true, discount: 50_000 });
     const q = baoGiaMau([sh]);
     await renderQuotePdf(q);
     expect(ve).toContain("Số ca");
     expect(ve).toContain("Số ngày");
+    expect(ve.indexOf("Số ca"), "tiêu đề: Số ca đứng ngay trước Số ngày").toBe(ve.indexOf("Số ngày") - 1);
     const i = ve.indexOf("Bảo vệ");
-    expect(ve.slice(i, i + 7), "hàng Bảo vệ: [tên, ĐVT, SL, Ngày, Ca, Đơn giá, Thành tiền]").toEqual(["Bảo vệ", "người", "2", "2", "3", "150.000", "1.800.000"]);
+    expect(ve.slice(i, i + 7), "hàng Bảo vệ: [tên, ĐVT, SL, Ca, Ngày, Đơn giá, Thành tiền]").toEqual(["Bảo vệ", "người", "2", "3", "2", "150.000", "1.800.000"]);
     const may = computeQuoteTotals({ vatPercent: 8, sheets: [sh] });
     const p = pdfTotals(q);
     expect(p.subtotal).toBe(Number(may.subtotal));

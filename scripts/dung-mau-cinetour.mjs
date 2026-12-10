@@ -3,9 +3,9 @@
 // DỰNG BỐN TỆP MẪU CINETOUR (cột SỐ CA) TỪ MẪU "CÓ NGÀY" ĐANG CHẠY CỦA TỪNG CÔNG TY.
 //
 //   templates/GN_Cinetour_KhongNgay.xlsx   ← GN_CoNgay.xlsx   ĐỔI NHÃN  F11 "SỐ NGÀY" → "SỐ CA"
-//   templates/GN_Cinetour_CoNgay.xlsx      ← GN_CoNgay.xlsx   CHÈN cột G "SỐ CA" (sau SỐ NGÀY)
+//   templates/GN_Cinetour_CoNgay.xlsx      ← GN_CoNgay.xlsx   CHÈN một cột ở G, rồi F = "SỐ CA", G = "SỐ NGÀY"
 //   templates/CLF_Cinetour_KhongNgay.xlsx  ← CLF_CoNgay.xlsx  ĐỔI NHÃN  G4  "SỐ NGÀY" → "SỐ CA"
-//   templates/CLF_Cinetour_CoNgay.xlsx     ← CLF_CoNgay.xlsx  CHÈN cột H "SỐ CA" (sau SỐ NGÀY)
+//   templates/CLF_Cinetour_CoNgay.xlsx     ← CLF_CoNgay.xlsx  CHÈN một cột ở H, rồi G = "SỐ CA", H = "SỐ NGÀY"
 //
 // ── VÌ SAO NGUỒN LÀ BẢN "CÓ NGÀY" CHO CẢ HAI MẪU CINETOUR ─────────────────
 // "Không ngày + Số Ca" và "Có ngày" có CÙNG một khung: một cột thừa số chen giữa SỐ LƯỢNG và ĐƠN GIÁ.
@@ -13,7 +13,10 @@
 //     NGÀY — nên GN_CoNgay.xlsx CHÍNH LÀ bản không ngày nhìn thấy được + một cột số. Đổi nhãn là xong, mọi thứ đã
 //     đúng ở bản có ngày (khối tổng, chân trang, logo, bề rộng) đi theo, không chỗ nào để lệch.
 //   · CLF: bản có ngày đã chèn một cột thật (9 cột, giữ Chi Tiết) — cũng đúng khung "không ngày + Số Ca".
-// Hai mẫu CINETOUR có ngày thì phải dài thêm một cột thật nữa: SL → SỐ NGÀY → SỐ CA → ĐƠN GIÁ.
+// Hai mẫu CINETOUR có ngày thì phải dài thêm một cột thật nữa: SL → SỐ CA → SỐ NGÀY → ĐƠN GIÁ.
+// SỐ CA đứng TRƯỚC SỐ NGÀY (kế toán đề nghị 2026-12-10). Cột chèn vẫn nằm NGAY SAU cột Số Ngày cũ — chỗ đó không
+// đụng neo logo (xem dưới) — rồi HOÁN NHÃN hai ô tiêu đề: hai cột cùng style + bề rộng (cột mới chép từ cột cũ) nên
+// đổi nhãn là đủ, không phải dời dữ liệu nào (tệp mẫu không có dòng dữ liệu, chỉ có tiêu đề).
 //
 // ── CHÈN CỘT: CÙNG CÁCH VỚI scripts/dung-mau-clf-co-ngay.mjs (đọc chú thích ở đó) ──
 //   1. chụp style TỪNG Ô trước mọi thứ (unMerge xoá style ô phụ, merge chép style ô chủ ra cả vùng);
@@ -141,12 +144,16 @@ async function chenCot({ nguon, dich, chenTai, chepStyleTu, hangTieuDe, hangTong
     const [r, c] = khoa.split(":").map(Number);
     ws.getCell(r, dichC(c)).style = st;
   }
-  // 8) Cột mới: style + bề rộng của cột Số Ngày, nhãn SỐ CA.
+  // 8) Cột mới: style + bề rộng của cột Số Ngày. Nhãn: cột Số Ngày CŨ đổi thành SỐ CA, cột mới nhận nhãn Số Ngày
+  //    (giữ nguyên giá trị ô gốc, kể cả rich text) ⇒ thứ tự SL → SỐ CA → SỐ NGÀY.
   ws.getColumn(chenTai).width = ws.getColumn(chepStyleTu).width;
   ws.eachRow({ includeEmpty: true }, (row) => { row.getCell(chenTai).style = sao(row.getCell(chepStyleTu).style); });
+  const oNgayCu = ws.getCell(hangTieuDe, chepStyleTu);
+  if (chu(oNgayCu.value).trim() !== "SỐ NGÀY") throw new Error(`${nguon}: ô ${oNgayCu.address} phải là "SỐ NGÀY", đang là "${chu(oNgayCu.value)}"`);
   const oTieuDe = ws.getCell(hangTieuDe, chenTai);
-  oTieuDe.value = NHAN;
-  oTieuDe.style = sao(ws.getCell(hangTieuDe, chepStyleTu).style);
+  oTieuDe.value = oNgayCu.value;
+  oTieuDe.style = sao(oNgayCu.style);
+  oNgayCu.value = NHAN;
   // 8b) Hộp nhãn khối tổng: [tu:den] bắc qua điểm chèn đã nở thành [tu:den+1] ở bước 6 → thu lại [tu+1:den+1].
   // PHẢI sau bước 8 (bước 8 chép style cột Số Ngày đè lên cả hàng tổng — xem dung-mau-clf-co-ngay.mjs 8b).
   for (const r of hangTong) {
@@ -165,7 +172,7 @@ async function chenCot({ nguon, dich, chenTai, chepStyleTu, hangTieuDe, hangTong
   }
   for (const addr of donO) ws.getCell(addr).value = null;
   await wb.xlsx.writeFile(tep(dich));
-  console.log(`✓ Đã dựng templates/${dich}  (chèn cột ${chuCot(chenTai)} "${NHAN}" sau ${chuCot(chepStyleTu)})`);
+  console.log(`✓ Đã dựng templates/${dich}  (chèn cột ${chuCot(chenTai)}: ${chuCot(chepStyleTu)} = "${NHAN}", ${chuCot(chenTai)} = "SỐ NGÀY")`);
 }
 
 /** Tự soi: đọc LẠI tệp vừa ghi, không tin workbook trong bộ nhớ. */
@@ -201,9 +208,9 @@ async function soiLai({ nguon, dich, hangTieuDe, tieuDe, hopNhan, hangTong, tien
 }
 
 const GN_TIEU_DE_8 = ["STT", "HẠNG MỤC", "ĐVT", "SỐ LƯỢNG", NHAN, "ĐƠN GIÁ", "THÀNH TIỀN", "GHI CHÚ"];
-const GN_TIEU_DE_9 = ["STT", "HẠNG MỤC", "ĐVT", "SỐ LƯỢNG", "SỐ NGÀY", NHAN, "ĐƠN GIÁ", "THÀNH TIỀN", "GHI CHÚ"];
+const GN_TIEU_DE_9 = ["STT", "HẠNG MỤC", "ĐVT", "SỐ LƯỢNG", NHAN, "SỐ NGÀY", "ĐƠN GIÁ", "THÀNH TIỀN", "GHI CHÚ"];
 const CLF_TIEU_DE_9 = ["STT", "HẠNG MỤC", "CHI TIẾT", "ĐVT", "SỐ LƯỢNG", NHAN, "ĐƠN GIÁ", "THÀNH TIỀN", "GHI CHÚ"];
-const CLF_TIEU_DE_10 = ["STT", "HẠNG MỤC", "CHI TIẾT", "ĐVT", "SỐ LƯỢNG", "SỐ NGÀY", NHAN, "ĐƠN GIÁ", "THÀNH TIỀN", "GHI CHÚ"];
+const CLF_TIEU_DE_10 = ["STT", "HẠNG MỤC", "CHI TIẾT", "ĐVT", "SỐ LƯỢNG", NHAN, "SỐ NGÀY", "ĐƠN GIÁ", "THÀNH TIỀN", "GHI CHÚ"];
 
 // GN: tiêu đề hàng 11, ba hàng tổng 22–24 (hộp nhãn F:G, tiền H ở bản có ngày).
 await doiNhan({ nguon: "GN_CoNgay.xlsx", dich: "GN_Cinetour_KhongNgay.xlsx", oTieuDe: "F11" });

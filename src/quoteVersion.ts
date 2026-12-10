@@ -117,6 +117,7 @@ export async function snapshotQuoteVersion(tx: TxClient, quoteId: number, actorI
       order: s.order,
       groupSubtotal: s.groupSubtotal,
       showImages: s.showImages,
+      hideGroupAmounts: s.hideGroupAmounts,
       // Discount RIÊNG của sheet: đổi nó là đổi tiền → phải nằm trong snapshot, nếu không
       // diffVersions không bao giờ chỉ ra được vì sao tổng đổi.
       discount: s.discount?.toString() ?? "0",

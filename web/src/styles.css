@@ -5225,6 +5225,15 @@ button.qn-text:hover {
   color: #4f513e;
 }
 
+/* Ô tích "Ẩn số tiền ở hàng nhóm" (sheet.hideGroupAmounts, kế toán đề nghị 2026-12-10): số Đơn Giá / Thành Tiền ở hàng
+   nhóm + nhóm con "tô chữ trùng màu nền" như cách làm trong Excel — số vẫn nằm trong ô, chỉ không nhìn thấy. Tệp Excel
+   ghi chữ ĐÚNG mã màu nền (src/excel.ts `anSoNhom`); ở đây dùng `transparent` cho ra cùng một hình mà một luật phủ được
+   mọi nền (Gia Nguyễn / Colorfull, sáng / tối). `:not(#an-so)` để thắng luật màu chữ của bản tối (cũng mang :not(#id)).
+   Bấm đúp xem công thức (`data-fx-shown`) thì chữ công thức vẫn hiện. */
+.excel-table tr.section-row.an-so-nhom:not(#an-so) td:is(.col-price, .col-amount):not([data-fx-shown]) {
+  color: transparent;
+}
+
 /* Ô nhập đang focus mà chữ dài hơn ô → nới sang phải, đè lên ô bên cạnh (như Excel) — xem
    `fitCell` trong GridTable.tsx. Bề rộng do JS đặt; đây chỉ lo nổi lên trên, có nền và khung để
    không lẫn với chữ của ô bị đè. Canh TRÁI để đầu công thức ("=0.8*…") luôn nằm ngay chỗ ô gốc. */

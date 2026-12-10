@@ -51,14 +51,14 @@ describe("lineAmount — Số Ca", () => {
   });
 });
 
-describe("sơ đồ chữ cột — Số Ca đứng sau Số Ngày / Số Lượng, mẫu cũ không đổi chữ nào", () => {
+describe("sơ đồ chữ cột — Số Ca đứng ngay sau Số Lượng (trước Số Ngày), mẫu cũ không đổi chữ nào", () => {
   it("không ngày CINETOUR: E = Số Ca, F = Đơn Giá", () => {
     const so = soDoDiaChi({ giuChiTiet: false, usesDays: false, usesShifts: true, internalNote: true });
     expect(["quantity", "shifts", "unitPrice", "_amount", "notes"].map((f) => chuCot(so, f))).toEqual(["D", "E", "F", "G", "H"]);
   });
-  it("có ngày CINETOUR (CLF, có khe Chi Tiết): F SL · G Ngày · H Ca · I Đơn Giá", () => {
+  it("có ngày CINETOUR (CLF, có khe Chi Tiết): E SL · F Ca · G Ngày · H Đơn Giá (Số Ca TRƯỚC Số Ngày)", () => {
     const so = soDoDiaChi({ giuChiTiet: true, usesDays: true, usesShifts: true, internalNote: true });
-    expect(["quantity", "days", "shifts", "unitPrice", "_amount"].map((f) => chuCot(so, f))).toEqual(["E", "F", "G", "H", "I"]);
+    expect(["quantity", "shifts", "days", "unitPrice", "_amount"].map((f) => chuCot(so, f))).toEqual(["E", "F", "G", "H", "I"]);
   });
   it("mẫu cũ: y hệt trước (không khai usesShifts)", () => {
     const so = soDoDiaChi({ giuChiTiet: true, usesDays: false, internalNote: true });
@@ -118,7 +118,7 @@ describe("dán khối & nạp Excel nhận cột SỐ CA", () => {
   it("khối không tiêu đề từ tệp CLF CINETOUR có ngày dán vào sheet CLF thường → đoán đúng bố cục 10 cột", () => {
     const dong = [["1", "Bảo vệ", "ca đêm", "người", "2", "3", "2", "100000", "1200000", ""], ["2", "Lễ tân", "", "người", "1", "1", "3", "50000", "150000", ""]];
     const thuong = ["_stt", "name", "detail", "unit", "quantity", "unitPrice", "_amount", "notes"];
-    expect(doanBoCot(dong, thuong)).toEqual(["_stt", "name", "detail", "unit", "quantity", "days", "shifts", "unitPrice", "_amount", "notes"]);
+    expect(doanBoCot(dong, thuong)).toEqual(["_stt", "name", "detail", "unit", "quantity", "shifts", "days", "unitPrice", "_amount", "notes"]);
   });
   it("khối GN CINETOUR không ngày dán vào sheet CÙNG mẫu: hoà điểm với bố cục GN có ngày thì GIỮ bố cục đích (Số Ca)", () => {
     const dong = [["1", "Bảo vệ", "người", "2", "3", "100000", "600000", ""]];

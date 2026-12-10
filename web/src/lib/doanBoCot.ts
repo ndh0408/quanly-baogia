@@ -26,9 +26,9 @@ export const BO_CUC_XUAT: string[][] = [
   ["_stt", "name", "unit", "quantity", "days", "unitPrice", "_amount", "notes"],            // GN có ngày
   // Bốn mẫu CINETOUR (cột SỐ CA) — đặt SAU ba bố cục cũ: hoà điểm thì bố cục cũ đứng trước vẫn thắng như trước.
   ["_stt", "name", "unit", "quantity", "shifts", "unitPrice", "_amount", "notes"],                    // GN CINETOUR không ngày
-  ["_stt", "name", "unit", "quantity", "days", "shifts", "unitPrice", "_amount", "notes"],            // GN CINETOUR có ngày
+  ["_stt", "name", "unit", "quantity", "shifts", "days", "unitPrice", "_amount", "notes"],            // GN CINETOUR có ngày (Số Ca trước Số Ngày)
   ["_stt", "name", "detail", "unit", "quantity", "shifts", "unitPrice", "_amount", "notes"],          // CLF CINETOUR không ngày
-  ["_stt", "name", "detail", "unit", "quantity", "days", "shifts", "unitPrice", "_amount", "notes"],  // CLF CINETOUR có ngày
+  ["_stt", "name", "detail", "unit", "quantity", "shifts", "days", "unitPrice", "_amount", "notes"],  // CLF CINETOUR có ngày (Số Ca trước Số Ngày)
 ];
 
 const so = (s: string | undefined): number | null => {

@@ -2317,6 +2317,7 @@ export async function duplicateQuote(req: Request) {
         order: s.order != null ? s.order : sIdx + 1,
         groupSubtotal: s.groupSubtotal,
         showImages: !!s.showImages,
+        hideGroupAmounts: !!s.hideGroupAmounts,
         discount: t.sheetTotals[sIdx]?.discount ?? D(0),   // Discount riêng của sheet (đã kẹp)
         subtotal: t.sheetTotals[sIdx]?.subtotal ?? D(0),   // materialized (= subtotal ĐÃ trừ discount)
         items: {

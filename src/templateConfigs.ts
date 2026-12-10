@@ -547,10 +547,12 @@ TEMPLATE_CONFIGS.clofull_conngay = {
 // ===== CINETOUR — bốn mẫu có cột SỐ CA (chủ repo 2026-11-25) =====
 // Mỗi công ty HAI mẫu, bê nguyên bố cục mẫu thường của chính công ty đó và THÊM ĐÚNG MỘT cột "SỐ CA":
 //   Không ngày: Thành Tiền = SL × Số Ca × Đơn Giá          (Số Ca đứng ngay sau SỐ LƯỢNG)
-//   Có ngày:    Thành Tiền = SL × Số Ngày × Số Ca × Đơn Giá (Số Ca đứng ngay sau SỐ NGÀY)
+//   Có ngày:    Thành Tiền = SL × Số Ca × Số Ngày × Đơn Giá (Số Ca đứng ngay sau SỐ LƯỢNG, TRƯỚC Số Ngày)
 // VỊ TRÍ CỘT: Số Ca là một THỪA SỐ của Thành Tiền như Số Ngày, nên đứng trong dải thừa số liền nhau
-// SL → [Số Ngày] → Số Ca, ngay trước ĐƠN GIÁ — đọc trái sang phải là đọc đúng phép nhân, và lưới web / sơ đồ chữ
+// SL → Số Ca → [Số Ngày], ngay trước ĐƠN GIÁ — đọc trái sang phải là đọc đúng phép nhân, và lưới web / sơ đồ chữ
 // cột (web/src/lib/soDoDiaChi.ts, buildFormulaContext ở src/quoteFormula.ts) xếp cùng một thứ tự.
+// Số Ca TRƯỚC Số Ngày: kế toán đề nghị 2026-12-10 ("đổi cái số ca trước số ngày sau"). Trước đó bản có ngày xếp
+// Số Ngày → Số Ca; báo giá cũ không lệch vì Số Ngày / Số Ca lưu theo TRƯỜNG (days/shifts), không theo chữ cột.
 // Số Ca trống / 0 = ×1 — y luật Số Ngày (`days || 1`): ô Số Ca trong tệp ghi 1, Thành Tiền không bao giờ về 0 vì
 // quên điền ca. Cờ `layout.hasShifts` (metaService) suy từ `columns.shifts` dưới đây — KHÔNG có cột thì mẫu không
 // nhân Số Ca, và máy chủ ép `shifts = null` trước khi tính/ghi (quoteUtils.chuanHoaSoCaTheoMau).
@@ -590,9 +592,9 @@ TEMPLATE_CONFIGS.gn_cinetour = {
   },
 };
 
-// ── GN CINETOUR (có ngày) — 9 cột: chèn "SỐ CA" vào sau "SỐ NGÀY" của GN có ngày; từ cột G trở đi dịch một cột ──
-//   B     C          D     E          F         G       H        I            J
-//   STT   Hạng Mục   ĐVT   SỐ LƯỢNG   SỐ NGÀY   SỐ CA   ĐƠN GIÁ  THÀNH TIỀN   GHI CHÚ
+// ── GN CINETOUR (có ngày) — 9 cột: thêm "SỐ CA" vào GN có ngày, đứng TRƯỚC "SỐ NGÀY"; từ cột G trở đi dịch một cột ──
+//   B     C          D     E          F       G         H        I            J
+//   STT   Hạng Mục   ĐVT   SỐ LƯỢNG   SỐ CA   SỐ NGÀY   ĐƠN GIÁ  THÀNH TIỀN   GHI CHÚ
 // Khai lại mọi toạ độ ngang dịch theo: khối tổng (hộp nhãn G:H, tiền ở I — tệp mẫu gộp đúng G:H, xem script dựng),
 // dòng Ghi chú + chân trang kéo tới J, ô ghi chú lạc của mẫu Marico J16 → K16 (J nay là cột GHI CHÚ thật).
 TEMPLATE_CONFIGS.gn_cinetour_conngay = {
@@ -608,8 +610,8 @@ TEMPLATE_CONFIGS.gn_cinetour_conngay = {
   },
   items: {
     ...TEMPLATE_CONFIGS.unibenfood.items,
-    columns: { stt: "B", name: "C", unit: "D", quantity: "E", days: "F", shifts: "G", unitPrice: "H", amount: "I", notes: "J" },
-    amountFormula: (r: number) => `H${r}*E${r}*F${r}*G${r}`,   // Đơn Giá × SL × Số Ngày × Số Ca
+    columns: { stt: "B", name: "C", unit: "D", quantity: "E", shifts: "F", days: "G", unitPrice: "H", amount: "I", notes: "J" },
+    amountFormula: (r: number) => `H${r}*E${r}*F${r}*G${r}`,   // Đơn Giá × SL × Số Ca × Số Ngày
   },
   totals: khoiTongTai(TEMPLATE_CONFIGS.unibenfood.totals, "G", "H", "I"),
   palette: {
@@ -641,9 +643,9 @@ TEMPLATE_CONFIGS.clofull_cinetour = {
   },
 };
 
-// ── CLF CINETOUR (có ngày) — 10 cột: chèn "SỐ CA" vào sau "SỐ NGÀY" của CLF có ngày; từ cột H trở đi dịch một cột ──
-//   B     C          D          E     F           G          H       I         J             K
-//   STT   Hạng Mục   Chi Tiết   ĐVT   SỐ LƯỢNG    SỐ NGÀY    SỐ CA   ĐƠN GIÁ   THÀNH TIỀN    Ghi Chú
+// ── CLF CINETOUR (có ngày) — 10 cột: thêm "SỐ CA" vào CLF có ngày, đứng TRƯỚC "SỐ NGÀY"; từ cột H trở đi dịch một cột ──
+//   B     C          D          E     F           G       H          I         J             K
+//   STT   Hạng Mục   Chi Tiết   ĐVT   SỐ LƯỢNG    SỐ CA   SỐ NGÀY    ĐƠN GIÁ   THÀNH TIỀN    Ghi Chú
 // Khai lại như `clofull_conngay` đã làm với bản không ngày: ngày chân trang H17 → I17, khối "Kính gửi" B3:K3, tên
 // người ký nhúng cứng H22 → I22, hai ô chú thích K5/K8 → L5/L8 (K là cột Ghi Chú thật), khối tổng H:I / J.
 TEMPLATE_CONFIGS.clofull_cinetour_conngay = {
@@ -656,8 +658,8 @@ TEMPLATE_CONFIGS.clofull_cinetour_conngay = {
   cleanup: { ...TEMPLATE_CONFIGS.clofull_conngay.cleanup, extraCellsToClear: ["L5", "L8", "I22", "C3"] },
   items: {
     ...TEMPLATE_CONFIGS.clofull_conngay.items,
-    columns: { stt: "B", name: "C", detail: "D", unit: "E", quantity: "F", days: "G", shifts: "H", unitPrice: "I", amount: "J", notes: "K" },
-    amountFormula: (r: number) => `I${r}*F${r}*G${r}*H${r}`,   // Đơn Giá × SL × Số Ngày × Số Ca
+    columns: { stt: "B", name: "C", detail: "D", unit: "E", quantity: "F", shifts: "G", days: "H", unitPrice: "I", amount: "J", notes: "K" },
+    amountFormula: (r: number) => `I${r}*F${r}*G${r}*H${r}`,   // Đơn Giá × SL × Số Ca × Số Ngày
     // Như bản có ngày, chỉ khác cột Thành Tiền nay là J.
     columnWidths: { B: 7, C: 34, D: 32.36328125, J: 18 },
   },

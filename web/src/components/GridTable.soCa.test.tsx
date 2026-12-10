@@ -2,10 +2,10 @@
 /**
  * MẪU CINETOUR — cột SỐ CA trên lưới (chủ repo 2026-11-25).
  *
- * Thành Tiền = SL × [Số Ngày] × Số Ca × Đơn Giá; Số Ca trống / 0 = ×1, y luật Số Ngày. Cột Số Ca đứng ngay sau Số
- * Ngày (hoặc Số Lượng ở mẫu không ngày) — sơ đồ chữ cột dịch theo, khớp excel.ts / buildFormulaContext:
+ * Thành Tiền = SL × Số Ca × [Số Ngày] × Đơn Giá; Số Ca trống / 0 = ×1, y luật Số Ngày. Cột Số Ca đứng ngay sau Số
+ * Lượng, TRƯỚC Số Ngày (kế toán đề nghị 2026-12-10) — sơ đồ chữ cột dịch theo, khớp excel.ts / buildFormulaContext:
  *   không ngày: A=STT B=Hạng Mục C=ĐVT D=SL E=Số Ca F=Đơn Giá G=Thành Tiền H=Ghi Chú
- *   có ngày:    A=STT B=Hạng Mục C=ĐVT D=SL E=Số Ngày F=Số Ca G=Đơn Giá H=Thành Tiền I=Ghi Chú
+ *   có ngày:    A=STT B=Hạng Mục C=ĐVT D=SL E=Số Ca F=Số Ngày G=Đơn Giá H=Thành Tiền I=Ghi Chú
  * Mẫu thường (không khai `usesShifts`) không có cột, không đổi chữ cột nào. ĐỎ trên 7a6ce18 (lưới chưa có cột Số Ca).
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -63,10 +63,10 @@ describe("CINETOUR — cột SỐ CA hiện đúng chỗ, mẫu thường không
     expect(oCa.getAttribute("autocomplete")).toBe("off");
   });
 
-  it("có ngày: SỐ CA đứng ngay sau SỐ NGÀY", () => {
+  it("có ngày: SỐ CA đứng ngay sau SỐ LƯỢNG, TRƯỚC SỐ NGÀY", () => {
     const hop = moLuoi([mk({ name: "Bảo vệ", days: 1 })], { usesDays: true, usesShifts: true });
     const td = tieuDe(hop);
-    expect(td.slice(td.indexOf("SỐ LƯỢNG"), td.indexOf("SỐ LƯỢNG") + 4)).toEqual(["SỐ LƯỢNG", "SỐ NGÀY", "SỐ CA", "ĐƠN GIÁ"]);
+    expect(td.slice(td.indexOf("SỐ LƯỢNG"), td.indexOf("SỐ LƯỢNG") + 4)).toEqual(["SỐ LƯỢNG", "SỐ CA", "SỐ NGÀY", "ĐƠN GIÁ"]);
   });
 
   it("mẫu thường (không khai usesShifts): KHÔNG có cột, Thành Tiền không nhân Số Ca dù hàng còn giữ số", () => {
@@ -147,10 +147,10 @@ describe("CINETOUR — ô Số Ca nhận công thức, dán, kéo điền, hoàn
     expect(items[1].unitPrice).toBe(100_000);
   });
 
-  it("có ngày: Số Ca là F, Đơn Giá là G, Thành Tiền là H", () => {
+  it("có ngày: Số Ca là E, Số Ngày là F, Đơn Giá là G, Thành Tiền là H", () => {
     const items = [mk({ name: "A", quantity: 2, days: 3, unitPrice: 10_000, shifts: 4 }), mk({ name: "B", quantity: 1, days: 1, shifts: 1 })];
     const hop = moLuoi(items, { usesDays: true, usesShifts: true });
-    goRoiChot(o(hop, 1, "unitPrice"), "=F1*1000");
+    goRoiChot(o(hop, 1, "unitPrice"), "=E1*1000");   // E = Số Ca hàng 1 (4)
     expect(items[1].unitPrice).toBe(4_000);
     goRoiChot(o(hop, 1, "quantity"), "=H1/G1");
     expect(items[1].quantity, "H1 / G1 = 240.000 / 10.000").toBe(24);

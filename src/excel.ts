@@ -146,6 +146,9 @@ function ensureWrap(cell: any) {
   cell.alignment = align;
 }
 
+/** Dòng THÔNG TIN (kind "info") — đúng hai màu lưới web vẽ: nền --surface-2, chữ --text-muted (public/style.css). */
+const NEN_DONG_THONG_TIN = "FFF6F7F9", CHU_DONG_THONG_TIN = "FF5B6575";
+
 /**
  * Set a cell's fill and/or font color WITHOUT leaking the change to sibling cells.
  * ExcelJS shares one style object across every cell that has identical styling
@@ -1036,6 +1039,11 @@ function fillSheetData(ws: any, cfg: any, quote: any, sheet: any, vatPct: any, s
   // when sheet.groupSubtotal is on. Section rows are letter-coded (A,B,C…) and never
   // count toward the grand subtotal (their qty/price are 0).
   const showGroupSub = !!(sheet && sheet.groupSubtotal);
+  // Ô tích "Ẩn số tiền ở hàng nhóm" (sheet.hideGroupAmounts, 2026-12-10): ô Đơn Giá + Thành Tiền của hàng nhóm / nhóm
+  // con tô chữ TRÙNG MÀU NỀN của chính hàng đó — giá trị và công thức GIỮ NGUYÊN (Tổng Cộng, công thức của người dùng
+  // trỏ vào ô nhóm vẫn tính đúng), chỉ là không nhìn thấy; bấm vào ô vẫn đọc được số trên thanh công thức như Excel.
+  // KHÔNG xoá số: xoá là công thức nào trỏ vào ô nhóm cũng ra sai.
+  const anSoNhom = !!(sheet && sheet.hideGroupAmounts);
   // Bản BANNER (gn_banner): NHÓM CON đánh số 1,2,3; MỤC bên dưới KHÔNG đánh số.
   const numberSubs = !!itemsCfg.numberSubsections;
   // Tổng nhóm. Nhóm con = Σ mục con. Bản BANNER: nhóm CHA = Σ TẤT CẢ mục con (cuộn qua nhóm con)
@@ -1249,10 +1257,13 @@ function fillSheetData(ws: any, cfg: any, quote: any, sheet: any, vatPct: any, s
         // Nhóm con: ô STT + Ghi Chú để TRẮNG (không tô nền) — chỉ tô dải giữa. Bản BANNER có
         // đánh SỐ vào ô STT nên ô STT ĐƯỢC tô nền (số nằm trên dải), chỉ Ghi Chú để trắng.
         const bareSubCell = isSubSection && (col === cols.notes || (col === cols.stt && !numberSubs));
+        const nen = bareSubCell ? "none" : (isSubSection ? (itemsCfg.subFill || "FFC9D9EF") : (itemsCfg.sectionFill || "FFFAE9DB"));
+        // Ẩn số: chữ = màu nền (ô Đơn Giá / Thành Tiền không bao giờ là ô "trắng" bareSubCell nên luôn có nền đặc).
+        const anO = anSoNhom && nen !== "none" && (col === cols.unitPrice || col === cols.amount);
         paintCell(ws.getCell(`${col}${r}`), {
           // Nhóm chính A/B/C: nền KEM + chữ nâu. Nhóm con: nền XANH + chữ xanh. Khớp web,
           // theo yêu cầu khách (hoán đổi so với trước). STT/Ghi Chú của nhóm con để trắng.
-          fill: bareSubCell ? "none" : (isSubSection ? (itemsCfg.subFill || "FFC9D9EF") : (itemsCfg.sectionFill || "FFFAE9DB")),
+          fill: nen,
           bold: true,
           // MÀU CHỮ CŨNG PHẢI THEO MẪU, KHÔNG CHỈ MÀU NỀN.
           // Đợt trước chỉ đổi `sectionFill`/`subFill` theo tệp mẫu người dùng chỉnh mà bỏ quên hai
@@ -1260,7 +1271,7 @@ function fillSheetData(ws: any, cfg: any, quote: any, sheet: any, vatPct: any, s
           // DƯƠNG, trong khi tệp mẫu là đỏ gạch (theme5 tint -0.25) và xanh rêu (4F513E).
           // Người dùng mở tệp thật rồi chỉ ra đúng chỗ này.
           // Mặc định GIỮ NGUYÊN hai giá trị cũ ⇒ ba mẫu Gia Nguyễn không đổi một byte.
-          fontColor: isSubSection
+          fontColor: anO ? nen : isSubSection
             ? (itemsCfg.subTextColor ?? "FF1F4E79")
             : (itemsCfg.sectionTextColor ?? "FF9A5B14"),
         });
@@ -1273,9 +1284,16 @@ function fillSheetData(ws: any, cfg: any, quote: any, sheet: any, vatPct: any, s
         if (cols[key]) ws.getCell(`${cols[key]}${r}`).value = null;
       }
       if (cols.notes) { setCell(ws, `${cols.notes}${r}`, it.notes || ""); ensureWrap(ws.getCell(`${cols.notes}${r}`)); }
+      // GIỐNG LƯỚI WEB (kế toán đề nghị 2026-12-10 — "dòng thông tin xuất ra Excel chưa giống màu trên web"): web vẽ
+      // hàng thông tin nền xám nhạt CẢ HÀNG (--surface-2 #F6F7F9) + chữ NGHIÊNG xám (--text-muted #5B6575), KHÔNG đậm;
+      // trước đây tệp chỉ thêm nghiêng nên chữ thừa hưởng style hạng mục của mẫu (xanh đậm) và hàng không có nền.
+      // Phông + cỡ chữ giữ của mẫu (cùng Times New Roman với lưới). paintCell nhân bản style trước khi sửa → không lan.
+      for (const col of Object.values(cols) as string[]) {
+        paintCell(ws.getCell(`${col}${r}`), { fill: NEN_DONG_THONG_TIN });
+      }
       if (cols.name) {
         const nameCell = ws.getCell(`${cols.name}${r}`);
-        datStyleRieng(nameCell, (st) => ({ font: { ...(st.font || {}), italic: true } }));
+        datStyleRieng(nameCell, (st) => ({ font: { ...(st.font || {}), italic: true, bold: false, color: { argb: CHU_DONG_THONG_TIN } } }));
       }
     } else if (it) {
       const isSub = effKind[i] === "sub";

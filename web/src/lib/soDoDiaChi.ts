@@ -10,7 +10,7 @@ export type CauHinhDiaChi = {
   /** Mẫu TỪNG có cột Chi Tiết (nay ẩn) → vẫn chừa 1 chữ cái cho nó (GridTable prop `addrDetail ?? showDetail`). */
   giuChiTiet: boolean;
   usesDays: boolean;
-  /** Mẫu CINETOUR: cột SỐ CA đứng ngay sau Số Ngày (hoặc sau Số Lượng nếu mẫu không có ngày) — như excel.ts
+  /** Mẫu CINETOUR: cột SỐ CA đứng ngay sau Số Lượng, TRƯỚC Số Ngày (nếu mẫu có ngày) — như excel.ts
    *  (`columns.shifts`) và buildFormulaContext (src/quoteFormula.ts). Chỉ mẫu CINETOUR có, nên không dịch chữ cột
    *  của báo giá nào đang có. */
   usesShifts?: boolean;
@@ -25,8 +25,8 @@ export function soDoDiaChi({ giuChiTiet, usesDays, usesShifts, internalNote, cot
     // "=F3*E3" của báo giá đã lưu vẫn trỏ đúng Đơn giá × Số lượng.
     ...(giuChiTiet ? [{ f: "detail" }] : []),
     { f: "unit" }, { f: "quantity" },
+    ...(usesShifts ? [{ f: "shifts" }] : []),   // SỐ CA trước SỐ NGÀY (2026-12-10)
     ...(usesDays ? [{ f: "days" }] : []),
-    ...(usesShifts ? [{ f: "shifts" }] : []),
     { f: "unitPrice" }, { f: "_amount", ro: true }, { f: "notes" },
     ...(internalNote ? [{ f: "internalNote" }] : []),
     ...(cotNoiBo ? [{ f: "ns" }] : []),   // cột CUỐI của sơ đồ — không dịch chữ cột nào trước nó

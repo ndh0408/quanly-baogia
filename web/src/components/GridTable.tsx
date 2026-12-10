@@ -66,6 +66,10 @@ export type GridTableProps = {
   onGroupSubtotal?: (v: boolean) => void;
   showImages?: boolean;            // BẬT cột "Hình ảnh" (ảnh mỗi hạng mục, xuất Excel)
   onShowImages?: (v: boolean) => void;
+  /** ẨN số Đơn Giá / Thành Tiền ở hàng nhóm + nhóm con (sheet.hideGroupAmounts): chữ TRÙNG MÀU NỀN, số vẫn tính —
+   *  Excel/PDF xuất y vậy (src/excel.ts `anSoNhom`). Không truyền `onHideGroupAmounts` thì không có ô tích. */
+  hideGroupAmounts?: boolean;
+  onHideGroupAmounts?: (v: boolean) => void;
   onChange: () => void;
   fxBar?: boolean;                 // chỉ lưới chính bật thanh công thức
   /** Dòng "Tổng sheet: …" dưới bảng. Tắt khi nơi gọi tự vẽ khối tổng đầy đủ của sheet
@@ -275,7 +279,7 @@ const CAT_DA_XONG = new Set<string>();
 
 function GridTableInner(props: GridTableProps) {
   const { khoaHang, moCotNoiBoKhiKhoa, oDuyet, duyetSig } = props;
-  const { items, usesDays, usesShifts = false, showDetail, addrDetail, numberSubs, editable, internalNote, approveCol, canApprove, payCol, daChi, cotNoiBo, groupSubtotal, onGroupSubtotal, showImages, onShowImages, onChange, fxBar, clfTheme, dock, sheetTotalLine, anThanhThem, onDangDung } = props;
+  const { items, usesDays, usesShifts = false, showDetail, addrDetail, numberSubs, editable, internalNote, approveCol, canApprove, payCol, daChi, cotNoiBo, groupSubtotal, onGroupSubtotal, showImages, onShowImages, hideGroupAmounts = false, onHideGroupAmounts, onChange, fxBar, clfTheme, dock, sheetTotalLine, anThanhThem, onDangDung } = props;
   const keepDetailSlot = addrDetail ?? showDetail;   // chừa chỗ trong sơ đồ địa chỉ ô (xem prop)
   const idLyDoKhoaNhom = useId();   // nối ô tích "Thành Tiền nhóm" với dòng giải thích khi bị khoá (nhiều lưới/trang → id riêng)
   // Ngăn xếp undo/redo RIÊNG của lưới này (xem web/src/lib/gridUndo.ts — phần thuần, có bài kiểm).
@@ -368,7 +372,7 @@ function GridTableInner(props: GridTableProps) {
   // mang theo được "hàng này là nhóm hay mục", dán xuống dựng lại đúng cấu trúc.
   // LƯU Ý: FIELDS chỉ là danh sách cột ĐIỀU HƯỚNG, hoàn toàn tách khỏi ADDR (sơ đồ chữ cái cột) —
   // thêm cột ở đây KHÔNG dịch chữ cái nào nên công thức đã lưu của báo giá cũ vẫn trỏ đúng.
-  const FIELDS = (["_stt", "name", showDetail ? "detail" : null, "unit", "quantity", usesDays ? "days" : null, usesShifts ? "shifts" : null, "unitPrice", "notes", internalNote ? "internalNote" : null, cotNoiBo ? "ns" : null].filter(Boolean)) as string[];
+  const FIELDS = (["_stt", "name", showDetail ? "detail" : null, "unit", "quantity", usesShifts ? "shifts" : null, usesDays ? "days" : null, "unitPrice", "notes", internalNote ? "internalNote" : null, cotNoiBo ? "ns" : null].filter(Boolean)) as string[];
   const RO_FIELDS = new Set(["_stt", "_amount"]);   // chọn/copy được, cấm ghi vào model
   const DATA_FIELD_COUNT = FIELDS.length - 1;       // số cột DỮ LIỆU (không tính _stt) — cho nhận dạng khối dán
   const NUMERIC = new Set(["quantity", "unitPrice", "days", "shifts"]);
@@ -2678,8 +2682,8 @@ function GridTableInner(props: GridTableProps) {
       { ideal: 50, floor: 38 },                                  // STT
       { ideal: 80, floor: 54 },                                  // ĐVT
       { ideal: 90, floor: 62 },                                  // SỐ LƯỢNG
+      ...(usesShifts ? [{ ideal: 70, floor: 50 }] : []),         // SỐ CA (mẫu CINETOUR) — TRƯỚC Số Ngày
       ...(usesDays ? [{ ideal: 80, floor: 54 }] : []),           // SỐ NGÀY
-      ...(usesShifts ? [{ ideal: 70, floor: 50 }] : []),         // SỐ CA (mẫu CINETOUR)
       { ideal: 130, floor: 92 },                                 // ĐƠN GIÁ — "1.293.500" cần ~88px
       { ideal: 140, floor: 96 },                                 // THÀNH TIỀN
       { ideal: 150, floor: 96 },                                 // GHI CHÚ
@@ -2728,8 +2732,8 @@ function GridTableInner(props: GridTableProps) {
     const stt = w(fixed[k++]);
     const dvt = w(fixed[k++]);
     const qty = w(fixed[k++]);
-    const days = usesDays ? w(fixed[k++]) : 0;
     const ca = usesShifts ? w(fixed[k++]) : 0;
+    const days = usesDays ? w(fixed[k++]) : 0;
     const price = w(fixed[k++]);
     const amount = w(fixed[k++]);
     const notes = w(fixed[k++]);
@@ -2746,8 +2750,8 @@ function GridTableInner(props: GridTableProps) {
       ...(showDetail ? [{ w: null, min: detailMin }] : []),  // Chi Tiết — ăn phần dư
       { w: dvt, min: dvt },
       { w: qty, min: qty },
-      ...(usesDays ? [{ w: days, min: days }] : []),
       ...(usesShifts ? [{ w: ca, min: ca }] : []),
+      ...(usesDays ? [{ w: days, min: days }] : []),
       { w: price, min: price },
       { w: amount, min: amount },
       { w: notes, min: notes },
@@ -2798,7 +2802,7 @@ function GridTableInner(props: GridTableProps) {
   const extraCols = (internalNote ? 1 : 0) + (cotNoiBo ? 3 : 0) + (approveCol ? 1 : 0) + (payCol ? 1 : 0);
   const infoColspan = 6 + (showDetail ? 1 : 0) + (usesDays ? 1 : 0) + (usesShifts ? 1 : 0) + extraCols;
   // Chữ ký dòng cho DongNho: cấu hình cột (đổi là vẽ lại MỌI dòng) + mọi trường dòng hiển thị.
-  const cauHinhSig = [editable, showDetail, usesDays, usesShifts, internalNote, !!cotNoiBo, showImages, approveCol, canApprove, payCol, !!daChi, groupSubtotal, numberSubs, fxBar, infoColspan, imgVer, duyetSig ?? "", !!moCotNoiBoKhiKhoa].join("|");
+  const cauHinhSig = [editable, showDetail, usesDays, usesShifts, internalNote, !!cotNoiBo, showImages, approveCol, canApprove, payCol, !!daChi, groupSubtotal, !!hideGroupAmounts, numberSubs, fxBar, infoColspan, imgVer, duyetSig ?? "", !!moCotNoiBoKhiKhoa].join("|");
   const chuKy = (i: number, them: string) => {
     const it = items[i] as Record<string, unknown>;
     return [cauHinhSig, i, them, it.kind, it.label, it.name, it.detail, it.unit, it.quantity, it.quantityExact, it.days, it.shifts, it.unitPrice,
@@ -2863,8 +2867,8 @@ function GridTableInner(props: GridTableProps) {
       const rng = childAmountRange(i); if (!rng) return;
       addr = `${La}${i + 1}`; formula = `=SUM(${La}${rng[0]}:${La}${rng[1]})*${Lq}${i + 1}`;   // Thành tiền nhóm = (Σ con) × SL nhóm
     } else if (it.kind === "item" || it.kind === "sub") {
-      // SL × [Ngày] × [Ca] × ĐG — đúng thứ tự cột trên lưới và đúng công thức ô Thành Tiền trong tệp Excel.
-      const thuaSo = [Lq, ...(usesDays ? [Ld] : []), ...(usesShifts ? [Lc] : []), Lp];
+      // SL × [Ca] × [Ngày] × ĐG — đúng thứ tự cột trên lưới (Số Ca trước Số Ngày) và đúng công thức ô Thành Tiền trong tệp Excel.
+      const thuaSo = [Lq, ...(usesShifts ? [Lc] : []), ...(usesDays ? [Ld] : []), Lp];
       addr = `${La}${i + 1}`; formula = "=" + thuaSo.map((L) => `${L}${i + 1}`).join("*");
     }
     if (formula) toggleCellFormula(td, addr as string, formula);
@@ -2970,6 +2974,8 @@ function GridTableInner(props: GridTableProps) {
     );
   };
   const fxTitle = fxBar ? "Bấm đúp để xem công thức (như Excel)" : undefined;
+  // Ô số nhóm đang ẨN (chữ trùng màu nền): rê chuột vẫn đọc được số — như bấm vào ô Excel xem thanh công thức.
+  const tieuDeAnSo = (so: string) => `Đã ẩn (chữ trùng màu nền): ${so || "0"} — vẫn tính vào tổng${fxTitle ? ` · ${fxTitle}` : ""}`;
   // Như Excel: bấm sang chỗ khác → ô đang hiện công thức TỰ về số. Gắn 1 lần toàn cục.
   useEffect(() => {
     if (document.body.dataset.fxRevertBound) return;
@@ -3000,8 +3006,8 @@ function GridTableInner(props: GridTableProps) {
       {showDetail && <td className="col-detail">{taInput(i, "detail")}</td>}
       <td className="col-dvt">{txtInput(i, "unit")}</td>
       <td className={fcls(i, "quantity", "col-qty")} style={{ position: "relative" }}>{numInput(i, "quantity")}</td>
-      {usesDays && <td className={fcls(i, "days", "col-qty")} style={{ position: "relative" }}>{numInput(i, "days")}</td>}
       {usesShifts && <td className={fcls(i, "shifts", "col-qty")} style={{ position: "relative" }}>{numInput(i, "shifts")}</td>}
+      {usesDays && <td className={fcls(i, "days", "col-qty")} style={{ position: "relative" }}>{numInput(i, "days")}</td>}
       <td className={fcls(i, "unitPrice", "col-price")} style={{ position: "relative" }}>{numInput(i, "unitPrice")}</td>
       <td className="col-amount" title={fxTitle} data-xl="xem-tt" onDoubleClick={xuLyBam}>{M.fmtNumCell(M.lineAmount(items[i], usesDays, usesShifts))}</td>
       <td className="col-notes">{taInput(i, "notes")}</td>
@@ -3085,8 +3091,8 @@ function GridTableInner(props: GridTableProps) {
               {showDetail && <th scope="col">Chi Tiết</th>}
               <th scope="col">ĐVT</th>
               <th scope="col">SỐ LƯỢNG</th>
-              {usesDays && <th scope="col">SỐ NGÀY</th>}
               {usesShifts && <th scope="col">SỐ CA</th>}
+              {usesDays && <th scope="col">SỐ NGÀY</th>}
               <th scope="col">ĐƠN GIÁ</th>
               <th scope="col">THÀNH TIỀN</th>
               <th scope="col">GHI CHÚ</th>
@@ -3110,7 +3116,7 @@ function GridTableInner(props: GridTableProps) {
                 // Ô Thành tiền nhóm HIỆN số nguyên làm tròn nửa-lên chính xác (nhanLamTronDong — cùng phép ô nhóm của PDF):
                 // `fmtNumCell(subAmt * mult)` hiện "6.172,5" cho nhóm SL 0,5, và double 7.040.806,4999… lệch 1đ khỏi số lưu.
                 return <DongNho key={it._k ?? i} sig={chuKy(i, `S|${isSub}|${letter}|${subAmt}|${M.groupMult(it)}`)} ve={() => (
-                  <tr data-row={i} className={`section-row${isSub ? " subgroup-row" : ""}`}>
+                  <tr data-row={i} className={`section-row${isSub ? " subgroup-row" : ""}${hideGroupAmounts ? " an-so-nhom" : ""}`}>
                     <td className="col-stt">{String(it.label || letter)}</td>
                     <td className="col-hangmuc"><textarea autoComplete="off" name="name" data-f="name" rows={1} defaultValue={it.name || ""} placeholder={isSub ? "Tên nhóm con" : "Tên nhóm (vd: Wallsticker)"} disabled={!editable} ref={autoGrow} data-xl="ten-nhom" onInput={xuLyO} /></td>
                     {showDetail && <td className="col-detail" />}
@@ -3118,8 +3124,8 @@ function GridTableInner(props: GridTableProps) {
                     <td className={fcls(i, "quantity", "col-qty")} style={{ position: "relative" }}>{numInput(i, "quantity")}</td>
                     {usesDays && <td className="col-qty" />}
                     {usesShifts && <td className="col-qty" />}
-                    <td className="col-price" title={fxTitle} data-xl="xem-gia-nhom" onDoubleClick={xuLyBam}>{M.fmtNumCell(subAmt)}</td>
-                    <td className="col-amount" title={fxTitle} data-xl="xem-tt" onDoubleClick={xuLyBam}>{groupSubtotal ? M.fmtNumCell(M.nhanLamTronDong(subAmt, M.groupMult(it))) : ""}</td>
+                    <td className="col-price" title={hideGroupAmounts ? tieuDeAnSo(M.fmtNumCell(subAmt)) : fxTitle} data-xl="xem-gia-nhom" onDoubleClick={xuLyBam}>{M.fmtNumCell(subAmt)}</td>
+                    <td className="col-amount" title={hideGroupAmounts && groupSubtotal ? tieuDeAnSo(M.fmtNumCell(M.nhanLamTronDong(subAmt, M.groupMult(it)))) : fxTitle} data-xl="xem-tt" onDoubleClick={xuLyBam}>{groupSubtotal ? M.fmtNumCell(M.nhanLamTronDong(subAmt, M.groupMult(it))) : ""}</td>
                     <td className="col-notes">{taInput(i, "notes", "Ghi chú nhóm")}</td>
                     {internalNote && <td className="col-internal-note">{taInput(i, "internalNote", "(không xuất Excel)")}</td>}
                     {cotNoiBo && <><td className="col-ns" /><td className="col-chung-tu" /><td className="col-luu-kho" /></>}
@@ -3227,6 +3233,13 @@ function GridTableInner(props: GridTableProps) {
         <label className="toggle-totals gf-show-images" style={{ display: "inline-flex", alignItems: "center", gap: 8, margin: khoaNhom ? "2px 0 8px" : "2px 0 8px 16px", fontSize: 13, cursor: "pointer" }}>
           <input name="showImages" type="checkbox" checked={!!showImages} onChange={(e) => onShowImages(e.target.checked)} />
           <span>Hiện cột <strong>Hình ảnh</strong> (chèn ảnh mỗi hạng mục · CÓ xuất Excel)</span>
+        </label>
+      )}
+      {editable && onHideGroupAmounts && (
+        <label className="toggle-totals gf-hide-group" title="Số Đơn Giá / Thành Tiền của hàng nhóm và nhóm con tô chữ trùng màu nền: không nhìn thấy nhưng vẫn còn trong ô, tổng tiền và công thức không đổi. File Excel / PDF xuất ra cũng ẩn y vậy."
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, margin: "2px 0 8px 16px", fontSize: 13, cursor: "pointer" }}>
+          <input name="hideGroupAmounts" type="checkbox" checked={!!hideGroupAmounts} onChange={(e) => onHideGroupAmounts(e.target.checked)} />
+          <span>Ẩn <strong>số tiền ở hàng nhóm</strong> (tô chữ trùng nền)</span>
         </label>
       )}
       {xemCt && daChi?.nguon && (

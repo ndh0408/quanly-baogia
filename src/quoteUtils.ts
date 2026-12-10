@@ -712,6 +712,7 @@ export function buildSheetsCreate(sheets: any, sheetTotals?: any[], carry?: (Rec
     order: s.order != null ? Number(s.order) : sIdx + 1,
     groupSubtotal: !!s.groupSubtotal,
     showImages: !!s.showImages,   // BẬT cột "Hình ảnh" cho sheet
+    hideGroupAmounts: !!s.hideGroupAmounts,   // ẨN số ở hàng nhóm/nhóm con (chữ trùng màu nền)
     // Discount ĐÃ KẸP của computeQuoteTotals (không lấy thẳng số client gửi): kẹp ở đó thì
     // cột trong CSDL luôn khớp với tổng đã chốt, không có cửa nào lưu discount > tổng sheet.
     discount: sheetTotals?.[sIdx]?.discount ?? D(0),

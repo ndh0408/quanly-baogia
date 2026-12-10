@@ -139,7 +139,7 @@ export const vanTayMain = (q: unknown): string => {
   }
   const trang = ((r.sheets as Sheet[] | undefined) || []).map((s) => ({
     id: s.id ?? null, templateId: s.templateId ?? null, name: s.name ?? "", discount: Number(s.discount) || 0,
-    groupSubtotal: !!s.groupSubtotal, showImages: !!s.showImages,
+    groupSubtotal: !!s.groupSubtotal, showImages: !!s.showImages, hideGroupAmounts: !!s.hideGroupAmounts,
     items: (s.items || []).map(boKhoaPhien),
     noiBo: noiDungBangNoiBo(s.extraTables),
   }));
@@ -191,7 +191,7 @@ export function ghepTrangXungDot(nhap: Sheet[], tuoi: Sheet[]): { sheets: Sheet[
     let goc: Sheet | undefined = s.id != null ? theoId.get(s.id) : undefined;
     if (!goc && nhap.length === tuoi.length && tuoi[i]?.templateId === s.templateId) goc = tuoi[i];
     if (goc && goc.id != null && daDung.has(goc.id)) goc = undefined;   // hai trang soạn không được giành một id
-    const soan = { templateId: s.templateId, name: s.name, discount: s.discount, groupSubtotal: s.groupSubtotal, showImages: s.showImages, items: s.items, extraTables: s.extraTables };
+    const soan = { templateId: s.templateId, name: s.name, discount: s.discount, groupSubtotal: s.groupSubtotal, showImages: s.showImages, hideGroupAmounts: s.hideGroupAmounts, items: s.items, extraTables: s.extraTables };
     if (!goc) {
       khongGhep++;
       const moi = { ...s };
@@ -856,7 +856,7 @@ export function QuoteEditorPage({ me, quoteId, isNew }: { me: Me; quoteId?: numb
             // GỬI KÈM id sheet: lưu = server xoá-tạo-lại sheet, có id nó mới BÊ được trạng thái
             // mức sheet sang bản mới (khách duyệt sheet, chữ ký, số hoá đơn…). Giá trị vẫn do
             // server quyết — client chỉ dùng id để ghép.
-            id: s.id, templateId: s.templateId, name: s.name, order: i + 1, groupSubtotal: !!s.groupSubtotal, showImages: !!s.showImages,
+            id: s.id, templateId: s.templateId, name: s.name, order: i + 1, groupSubtotal: !!s.groupSubtotal, showImages: !!s.showImages, hideGroupAmounts: !!s.hideGroupAmounts,
             discount: Math.max(0, Number(s.discount) || 0),   // Discount RIÊNG của sheet (server kẹp lại theo tổng sheet)
             items: (s.items || []).map((it, j) => { const o = { ...it, order: j + 1, days: sUsesDays ? it.days : null }; if (!sUsesShifts && o.shifts != null) o.shifts = null; delete (o as ItemK)._k; return o; }),
             // dọn days bảng nội bộ theo template TỪNG bảng (đối xứng lưới chính) → tổng nội bộ không phồng.
@@ -1495,6 +1495,7 @@ Lý do (không bắt buộc):`,
           usesDays={usesDays} usesShifts={usesShifts} showDetail={showDetail} addrDetail={addrDetail} numberSubs={numberSubs} editable={suaMain && !saving} internalNote
           groupSubtotal={!!activeSheet.groupSubtotal} onGroupSubtotal={(v) => { activeSheet.groupSubtotal = v; mark(); redraw(); }}
           showImages={!!activeSheet.showImages} onShowImages={(v) => { activeSheet.showImages = v; mark(); redraw(); }}
+          hideGroupAmounts={!!activeSheet.hideGroupAmounts} onHideGroupAmounts={(v) => { activeSheet.hideGroupAmounts = v; mark(); redraw(); }}
           sheetTotalLine={false}
           onChange={() => { mark(); redraw(); }} />
         </div>

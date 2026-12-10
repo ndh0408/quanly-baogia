@@ -86,8 +86,8 @@ export function addrFields(opts: { addrDetail: boolean; usesDays: boolean; usesS
     "_stt", "name",
     ...(opts.addrDetail ? ["detail"] : []),
     "unit", "quantity",
+    ...(opts.usesShifts ? ["shifts"] : []),   // SỐ CA trước SỐ NGÀY — như soDoDiaChi
     ...(opts.usesDays ? ["days"] : []),
-    ...(opts.usesShifts ? ["shifts"] : []),
     "unitPrice", "_amount", "notes",
     ...(opts.internalNote ? ["internalNote"] : []),
   ];

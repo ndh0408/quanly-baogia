@@ -513,6 +513,7 @@ const sheetSchema = z.object({
   order: z.coerce.number().int().optional(),
   groupSubtotal: z.boolean().optional(),
   showImages: z.boolean().optional(),   // BẬT cột "Hình ảnh" cho sheet này
+  hideGroupAmounts: z.boolean().optional(),   // ẨN số ở hàng nhóm/nhóm con (chữ trùng màu nền, số vẫn tính)
   // Giảm giá RIÊNG của sheet (VNĐ, ≥ 0) — trừ TRƯỚC khi tính VAT. Server kẹp lại theo tổng sheet
   // trong computeQuoteTotals, ở đây chỉ chặn số vô lý/âm để báo lỗi tiếng Việt thay vì 500.
   discount: z.coerce.number({ error: "Discount phải là số" }).min(0, "Discount không được nhỏ hơn 0").max(1e12, "Discount quá lớn").optional(),

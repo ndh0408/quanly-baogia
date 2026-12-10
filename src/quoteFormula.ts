@@ -7,7 +7,7 @@
 //
 // HAI hệ toạ độ KHÁC nhau phải khớp:
 //   • Cột:  editor đánh A,B,C… theo thứ tự HIỂN THỊ (_stt=A, name=B, [detail], unit,
-//           quantity, [days], [shifts], unitPrice, _amount, notes) — KHÁC cột Excel của template
+//           quantity, [shifts], [days], unitPrice, _amount, notes) — KHÁC cột Excel của template
 //           (vd GN: quantity=F, unitPrice=G, amount=H). Dịch qua TÊN FIELD trung gian.
 //   • Hàng: editor ref dùng (chỉ số item + 1); Excel dùng hàng thật (firstRow + slot),
 //           có chèn hàng nhóm ở giữa. Dịch qua slotRows.
@@ -578,13 +578,13 @@ export function buildFormulaContext(
   const usesDays = !!cols.days;
   const usesShifts = !!cols.shifts;   // mẫu CINETOUR: cột SỐ CA — cùng luật Số Ngày (trống = 1)
 
-  // Sơ đồ cột EDITOR (khớp web/src/lib/soDoDiaChi.ts): _stt, name, [detail], unit, quantity, [days], [shifts],
+  // Sơ đồ cột EDITOR (khớp web/src/lib/soDoDiaChi.ts): _stt, name, [detail], unit, quantity, [shifts], [days],
   // unitPrice, _amount, notes. (internalNote là cột CUỐI, không xuất → không lệch chữ.)
   const editorFields = ["_stt", "name"];
   if (cols.detail) editorFields.push("detail");
   editorFields.push("unit", "quantity");
+  if (usesShifts) editorFields.push("shifts");   // SỐ CA trước SỐ NGÀY — cùng thứ tự soDoDiaChi
   if (usesDays) editorFields.push("days");
-  if (usesShifts) editorFields.push("shifts");
   editorFields.push("unitPrice", "_amount", "notes");
 
   const colToField: Record<string, string> = {};

@@ -194,7 +194,7 @@ export async function renderQuotePdf(quote: any) {
         doc.moveDown(0.3);
         doc.font("bold").fontSize(11).text(nhan);
       }
-      drawItemsTable(doc, sh.items || [], runningIdx, !!sh.groupSubtotal, { quoteNumber: quote.quoteNumber, sheetName: sh.name }, { ca: sheetCoCot(sh, "shifts"), ngay: sheetCoCot(sh, "days") });
+      drawItemsTable(doc, sh.items || [], runningIdx, !!sh.groupSubtotal, { quoteNumber: quote.quoteNumber, sheetName: sh.name }, { ca: sheetCoCot(sh, "shifts"), ngay: sheetCoCot(sh, "days"), anSoNhom: !!sh.hideGroupAmounts });
       runningIdx += (sh.items || []).filter((it: any) => it?.kind !== "section" && it?.kind !== "subsection" && it?.kind !== "info").length;
       const st = tt.sheets[i];
       if (st && quote.showTotals === false) {
@@ -259,8 +259,10 @@ function drawItemsTable(
   baseIdx: number,
   groupSubtotal: boolean,
   where: { quoteNumber?: string; sheetName?: string } = {},
-  cot: { ca?: boolean; ngay?: boolean } = {},
+  cot: { ca?: boolean; ngay?: boolean; anSoNhom?: boolean } = {},
 ) {
+  // `anSoNhom` (sheet.hideGroupAmounts): Đơn giá + Thành tiền của hàng nhóm / nhóm con vẽ bằng ĐÚNG màu nền của hàng —
+  // như Excel (chữ trùng nền): số vẫn nằm trong tệp, chỉ không nhìn thấy. Xem src/excel.ts `anSoNhom`.
   // MẪU CINETOUR (cột SỐ CA): bảng in thêm cột "Số ca", và — chỉ ở mẫu này — cả "Số ngày" khi sheet có ngày, để
   // khách đọc được SL × Ngày × Ca × Đơn giá = Thành tiền ngay trên giấy. Bề ngang bảng KHÔNG đổi (505pt): phần thêm
   // lấy từ cột Hạng mục. Mẫu không có Số Ca giữ NGUYÊN bảng sáu cột như trước (kể cả mẫu có ngày — nằm ngoài việc này).
@@ -270,8 +272,8 @@ function drawItemsTable(
     { w: 200 - (cot.ca ? 40 : 0) - (inNgay ? 40 : 0), label: "Hạng mục", align: "left" },
     { w: 50, label: "ĐVT", align: "center" },
     { w: 50, label: "SL", align: "right" },
+    ...(cot.ca ? [{ w: 40, label: "Số ca", align: "right" as const }] : []),   // Số ca TRƯỚC Số ngày — như lưới + Excel
     ...(inNgay ? [{ w: 40, label: "Số ngày", align: "right" as const }] : []),
-    ...(cot.ca ? [{ w: 40, label: "Số ca", align: "right" as const }] : []),
     { w: 80, label: "Đơn giá", align: "right" },
     { w: 95, label: "Thành tiền", align: "right" },
   ];
@@ -425,7 +427,7 @@ function drawItemsTable(
       // Hàng NỐI chỉ mang phần chữ còn lại: STT / ĐVT / số lượng / đơn giá / thành tiền đã in ở
       // hàng đầu, lặp lại sẽ đọc thành nhiều dòng tiền khác nhau.
       const dau = mi === 0 ? [stt, phan, unit, qtyS] : ["", phan, "", ""];
-      const giua = [...(inNgay ? [mi === 0 ? ngayS : ""] : []), ...(cot.ca ? [mi === 0 ? caS : ""] : [])];
+      const giua = [...(cot.ca ? [mi === 0 ? caS : ""] : []), ...(inNgay ? [mi === 0 ? ngayS : ""] : [])];
       const vals = [...dau, ...giua, ...(mi === 0 ? [priceS, amtS] : ["", ""])];
       doc.font(rowFont);
       const cellH = vals.map((v, i2) => doc.heightOfString(String(v), { width: cols[i2].w - 4 }));
@@ -442,14 +444,22 @@ function drawItemsTable(
       startRow(rowH);
       doc.font(rowFont);   // drawHeader trả font về "body" — đặt lại font của hàng trước khi vẽ
       let x = startX;
-      if (isGroup) doc.rect(startX, y, tableW, rowH).fillAndStroke(kind === "section" ? "#FDEBD8" : "#DCE6F4", "#bbb");
+      const nenNhom = kind === "section" ? "#FDEBD8" : "#DCE6F4";
+      if (isGroup) doc.rect(startX, y, tableW, rowH).fillAndStroke(nenNhom, "#bbb");
+      // Dòng thông tin: nền xám nhạt + chữ nghiêng xám — như lưới web và tệp Excel (src/excel.ts NEN_DONG_THONG_TIN).
+      else if (isInfo) doc.rect(startX, y, tableW, rowH).fillAndStroke("#F6F7F9", "#bbb");
       else doc.rect(startX, y, tableW, rowH).stroke("#bbb");
-      doc.fillColor("black");
+      doc.fillColor(isInfo ? "#5B6575" : "black");
       doc.font(rowFont);
       vals.forEach((v, i2) => {
+        // Hai ô CUỐI của hàng là Đơn giá + Thành tiền (xem `vals`).
+        const an = isGroup && !!cot.anSoNhom && i2 >= vals.length - 2;
+        if (an) doc.fillColor(nenNhom);
         doc.text(String(v), x + 2, y + 4, { width: cols[i2].w - 4, align: cols[i2].align });
+        if (an) doc.fillColor("black");
         x += cols[i2].w;
       });
+      doc.fillColor("black");
       doc.font("body");
       y += rowH;
     });

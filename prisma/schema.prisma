@@ -791,6 +791,9 @@ model QuoteSheet {
   name           String?
   groupSubtotal  Boolean       @default(false) // hiện tổng tiền theo từng nhóm A/B/C
   showImages     Boolean       @default(false) // BẬT cột "Hình ảnh" cho sheet này (ảnh mỗi hạng mục, xuất Excel)
+  // ẨN số Đơn Giá / Thành Tiền ở hàng NHÓM + NHÓM CON: tô chữ TRÙNG MÀU NỀN — số và công thức vẫn còn (tổng không đổi),
+  // Excel/PDF xuất y vậy. Ô tích "Ẩn số tiền ở hàng nhóm" dưới lưới (kế toán đề nghị 2026-12-10).
+  hideGroupAmounts Boolean     @default(false)
   // SỐ THỨ TỰ MÃ SẢN XUẤT của sheet, ĐÓNG BĂNG lúc cấp: mã hiện ra là
   // `<mã báo giá>_<codeNo 2 chữ số>` (chỉ khi báo giá có >1 sheet), vd "FP_A26_003_02".
   //
