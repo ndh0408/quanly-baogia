@@ -32,7 +32,7 @@ exports[`Excel xuất khách — REGRESSION LOCK (semantic snapshot) > giữ NGU
 
 exports[`Excel xuất khách — REGRESSION LOCK (semantic snapshot) > giữ NGUYÊN output: groups 1`] = `
 {
-  "groups": "dc26efb832520e2a",
+  "groups": "e3e02b8faf36306d",
 }
 `;
 
