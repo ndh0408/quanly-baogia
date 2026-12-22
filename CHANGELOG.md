@@ -12,12 +12,16 @@ Hệ thống **không đánh phiên bản theo semver** — nó là công cụ n
 không phát hành gói. Nên nhật ký gom **theo ngày**, và "phiên bản" của một bản triển khai chính là
 git SHA của nó (xem [docs/operations/DEPLOYMENT.md](docs/operations/DEPLOYMENT.md)).
 
-**1135 commit**, từ 2026-05-29 tới 2026-12-22.
+**1139 commit**, từ 2026-05-29 tới 2026-12-22.
 
 ---
 
 ## 2026-12-22
 
+- `5dba64b` feat(bảng nội bộ): cột Chứng từ chọn thẳng VAT 8% / VAT 10%; "TT có thuế" đổi thành "TT sau thuế"
+- `ed831c0` fix(hóa đơn đầu vào): cột "Có thuế" đổi thành "Sau thuế" — chị Lan Anh 22/12
+- `78de4fc` fix(verify): cổng xoay khoá PII in được lý do đỏ — chuỗi "\n" bị xuống dòng thật nên đoạn in tự chết
+- `506075a` docs(CHANGELOG): sinh lại cho đợt việc kế toán 07/12
 - `182d709` ci(dung lượng web): nâng trần bundle 940.000 → 990.000 byte (chủ repo đồng ý 2026-12-22)
 - `66e383b` fix(build + phụ thuộc): luật thuế và lệnh chi có bản riêng trong src/ — bản production dựng được; vá mysql2, semver
 - `6d75f6b` fix(soát vòng 3): không dò được lương qua việc hàng HĐNS biến mất, đổi dự án thì rời hàng cũ, đã chi đủ tính cả thuế
