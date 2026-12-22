@@ -12,12 +12,14 @@ Hệ thống **không đánh phiên bản theo semver** — nó là công cụ n
 không phát hành gói. Nên nhật ký gom **theo ngày**, và "phiên bản" của một bản triển khai chính là
 git SHA của nó (xem [docs/operations/DEPLOYMENT.md](docs/operations/DEPLOYMENT.md)).
 
-**1139 commit**, từ 2026-05-29 tới 2026-12-22.
+**1141 commit**, từ 2026-05-29 tới 2026-12-22.
 
 ---
 
 ## 2026-12-22
 
+- `2957526` feat(xuất Excel): sheet "Tổng Báo Giá" đứng đầu tệp thay vì nằm cuối
+- `2e7b8eb` docs(CHANGELOG): sinh lại cho cột Chứng từ VAT 8% / 10%
 - `5dba64b` feat(bảng nội bộ): cột Chứng từ chọn thẳng VAT 8% / VAT 10%; "TT có thuế" đổi thành "TT sau thuế"
 - `ed831c0` fix(hóa đơn đầu vào): cột "Có thuế" đổi thành "Sau thuế" — chị Lan Anh 22/12
 - `78de4fc` fix(verify): cổng xoay khoá PII in được lý do đỏ — chuỗi "\n" bị xuống dòng thật nên đoạn in tự chết
