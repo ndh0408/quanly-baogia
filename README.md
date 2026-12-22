@@ -11,7 +11,7 @@ comes out of it.
 
 ![Quote editor](editor.png)
 
-**33 Prisma models · 147 HTTP endpoints · 391 test files**
+**34 Prisma models · 149 HTTP endpoints · 394 test files**
 
 <sub>Mọi con số ở trên được **sinh từ mã nguồn**, không đếm tay:
 `node scripts/ci/repo-stats.mjs` và `node scripts/ci/endpoint-inventory.mjs`.
@@ -65,7 +65,7 @@ The parts that took the actual work:
 | Layer | Technology |
 |---|---|
 | API | Node.js 24 · **TypeScript 6** · Express 4 · Zod 4 validation |
-| Data | PostgreSQL · **Prisma 7** (33 models) · Redis (ioredis) |
+| Data | PostgreSQL · **Prisma 7** (34 models) · Redis (ioredis) |
 | Auth | Cookie sessions + JWT access/refresh · bcrypt · TOTP 2FA (speakeasy) · role + per-user permissions |
 | Realtime | Server-Sent Events ([`src/sse.ts`](src/sse.ts)) with a Redis Pub/Sub backplane |
 | Background work | BullMQ workers on Redis |

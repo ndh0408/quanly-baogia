@@ -1,4 +1,4 @@
-# Ma trận phân quyền — toàn bộ 147 endpoint
+# Ma trận phân quyền — toàn bộ 149 endpoint
 
 Chốt ngày 2026-08-11, nhánh `feat/venue-suggest`. Phụ lục của [docs/archive/audits/SECURITY_AUDIT_2026-08.md](../archive/audits/SECURITY_AUDIT_2026-08.md).
 
@@ -23,6 +23,9 @@ Chốt ngày 2026-08-11, nhánh `feat/venue-suggest`. Phụ lục của [docs/ar
 > (`POST /:id/extra/:sheetId/:rid/pay`, `GET …/proof`, `POST /:id/hn/:rid/pay`, `GET /:id/hn/:rid/proof`),
 > thêm hai route kế toán của trang Hóa đơn đầu vào (`PUT /input-invoices/:quoteId/:side/:rid`, `GET …/proof`)
 > — tích "đã chi" + ảnh chứng từ chuyển từ màn soạn báo giá sang kế toán.
+>
+> Từ 147 lên 149 ngày 2026-12-22: thêm `PUT /quotes/input-invoices/duyet-chi` (duyệt / không duyệt / bỏ duyệt lệnh
+> chi) và `GET /personnel/hdns-cho` (hàng chứng từ HĐNS chưa lập đủ hồ sơ nhân sự).
 >
 > CI chạy `--check`; thêm/xoá route mà quên cập nhật bảng này là **đỏ pipeline**. Một endpoint không
 > có trong ma trận là một endpoint chưa ai soát quyền.
@@ -63,7 +66,7 @@ Middleware áp cho **mọi** `/api/*`, theo đúng thứ tự trong `src/app.ts`
 > Giới hạn tần suất: `/login` + `/token` 10 lần/15 phút mỗi IP (`skipSuccessfulRequests`); `/forgot-password` 5/15 phút.
 > Chống dò tài khoản: bcrypt luôn chạy với dummy hash; `/forgot-password` trả 200 **trước** khi làm việc nền.
 
-## `/api/quotes` — 31 endpoint
+## `/api/quotes` — 32 endpoint
 
 | M | Đường dẫn | AUTH | QUYỀN | P.VI | T.NGUYÊN | T.THÁI | N.CẢM | TEST | TT |
 |---|---|---|---|---|---|---|---|---|---|
@@ -72,7 +75,8 @@ Middleware áp cho **mọi** `/api/*`, theo đúng thứ tự trong `src/app.ts`
 | GET | `/next-number` | ✓ | `quote:create` | — | — | — | — | AUTHZ-007 | **VÁ** |
 | GET | `/assignable-users` | ✓ | `quote:create` | global | — | chỉ user `active` | PII | — | OK |
 | GET | `/projects` | ✓ | `user:manage`\|`invoice:read`\|`invoice:page` **hoặc** `quote:read:own` | all/own | — | chỉ `converted` | $ PII | AUTH-005 | **VÁ** |
-| GET | `/input-invoices` | ✓ | `invoice:page` | global ⁵ | — | mọi hàng bảng nội bộ **đã duyệt**: Chi phí HCM / Phí KH theo hàng (`item.approved`), Báo giá HN theo HÀNG (`trangThaiDuyet = da-duyet`; hàng cũ chưa có trạng thái riêng suy từ `hnStatus = approved`); báo giá xoá mềm bị loại · bản cũ của bảng HN còn trong trang bị bỏ (đếm hai lần) · mỗi dòng mang trường kế toán của khoản (đã chi theo trạng thái HIỆU LỰC — khoản thắng cờ JSON cũ —, ngày HĐ, ghi chú, `version`, siêu dữ liệu ảnh), khoá dòng `quoteId:side:rid`, thiếu / trùng `rid` → `coTheGhi = false` · **không** mang ảnh (`paidProof` / `dataUrl`) · đọc + hợp các hàng có khoản kế toán (Cần chú ý: chưa duyệt · HN chưa duyệt · không còn hàng · báo giá đã xoá — dòng báo giá đã xoá chỉ xem), không chạm `Quote.updatedAt` | $ PII | `hoa-don-dau-vao` | OK |
+| GET | `/input-invoices` | ✓ | `invoice:page`\|`invoice:input:approve` (người CHỈ có quyền duyệt nhận danh sách rút gọn ⁶) | global ⁵ | — | mọi hàng bảng nội bộ **đã duyệt**: Chi phí HCM / Phí KH theo hàng (`item.approved`), Báo giá HN theo HÀNG (`trangThaiDuyet = da-duyet`; hàng cũ chưa có trạng thái riêng suy từ `hnStatus = approved`); báo giá xoá mềm bị loại · bản cũ của bảng HN còn trong trang bị bỏ (đếm hai lần) · mỗi dòng mang trường kế toán của khoản (đã chi theo trạng thái HIỆU LỰC — khoản thắng cờ JSON cũ —, ngày HĐ, ghi chú, `version`, siêu dữ liệu ảnh), khoá dòng `quoteId:side:rid`, thiếu / trùng `rid` → `coTheGhi = false` · **không** mang ảnh (`paidProof` / `dataUrl`) · đọc + hợp các hàng có khoản kế toán (Cần chú ý: chưa duyệt · HN chưa duyệt · không còn hàng · báo giá đã xoá — dòng báo giá đã xoá chỉ xem), không chạm `Quote.updatedAt` | $ PII | `hoa-don-dau-vao` | OK |
+| PUT | `/input-invoices/duyet-chi` | ✓ | `invoice:input:approve` | global ⁵ | định vị (báo giá, `side`, `rid`, `lanId`), đọc lại hàng TƯƠI trong giao dịch · số tiền gửi lên phải khớp số của lần chi · khoá lạc quan của khoản (`baseVersion`) | người lập lệnh KHÔNG tự duyệt lệnh của mình (role `admin` được miễn, nhật ký ghi đủ hai tên) · hàng không còn → `hang-khong-con` · hàng chưa được account duyệt → `hang-chua-duyet` · cộng vượt số phải trả mà thiếu cờ `choVuot` → `vuot-tong` · mỗi khoản một giao dịch, khoản hỏng không kéo khoản khác · audit `quote.internal.duyet-chi` / `khong-duyet-chi` / `bo-duyet-chi` · báo cho người lập lệnh | $ | `duyet-chi-nhieu-lan` | OK |
 | PUT | `/input-invoices/:quoteId/:side/:rid` | ✓ | `invoice:page` vào; **theo từng trường**: `paid` / `paidProof` / `vatProof` (hóa đơn VAT) → `invoice:input:pay`, `invoiceDate` / `accountingNote` → `invoice:edit` (thiếu quyền của BẤT KỲ trường nào → 403, không ghi gì) | global ⁵ | định vị (báo giá, `side` = `sheet`\|`hn`, `rid`), đọc lại hàng TƯƠI dưới `Quote FOR SHARE`: không có hàng lẫn khoản → 404 · `rid` trùng trong phía → 409 `hang-trung-ma` · phản hồi chỉ mang trường kế toán của ĐÚNG khoản đó (không tổng tiền báo giá, không thông tin khách, không ảnh) | TÍCH MỚI chỉ cho hàng đã duyệt (HCM / Phí KH / HN theo hàng; hàng HN cũ suy từ `hnStatus = approved`) → 409 `hang-chua-duyet`; khoản đã có thì sửa / bỏ tích được cả khi hàng đã rời tập đó · báo giá xoá mềm → 409 `bao-gia-da-xoa` · khoá lạc quan RIÊNG của khoản (`baseVersion` lệch → 409 `khoan-chi-da-doi`) · ảnh: regex toàn chuỗi + giải base64 + magic bytes (400 / 413 / 415), tối đa 20 ảnh một khoản, CHỈ THÊM (thay / gỡ / bỏ tích chỉ rút `retiredAt`) · hóa đơn VAT (`InputInvoiceProof.loai = 'vat'`, ảnh hoặc PDF soát magic bytes, 20 bản / khoản) độc lập với đã chi, HĐ mới chỉ khi chứng từ hàng = VAT → 409 `khong-phai-vat`, bỏ tích không rút HĐ VAT · bảng riêng `InputInvoiceEntry` / `InputInvoiceProof`: **không** bump `Quote.updatedAt`, không sinh `QuoteVersion` · audit `quote.internal.pay` / `unpay` / `vat` / `ke-toan` (before/after không chép ảnh) · SSE `inputInvoice` một lần sau commit | $ **PII** | `hddv-khoan-chi-ghi` · `hddv-dong-thoi` · `rbacscope-extra-idor` · `qua-proof-dataurl` | OK |
 | GET | `/input-invoices/:quoteId/:side/:rid/proof` | ✓ | `invoice:page` vào; service đòi thêm `invoice:input:pay` | global ⁵ | ảnh phải thuộc ĐÚNG khoản (`?proofId=` mở một ảnh cũ đã rút, `?loai=vat` mở hóa đơn VAT hiện tại); chưa có khoản → đọc dự phòng ảnh trong JSON cũ của hàng (`rid` trùng → 409) | đọc được cả khoản của báo giá đã xoá mềm (bằng chứng chỉ-đọc) · mỗi lần xem ghi audit `quote.internal.proof-view` (chỉ định danh, không chép ảnh) | **PII** | `hddv-khoan-chi-ghi` · `rbacscope-extra-idor` | OK |
 | POST | `/sheets/:sheetId/sign` | ✓ | `quote:sign:all`\|`:own` | all/own | qua `sheet.quote.createdById` | chỉ `converted`, chưa xoá | — | — | OK |
@@ -115,12 +119,16 @@ toán.
 
 ⁵ `global` ở ba route Hóa đơn đầu vào là **cố ý** — cùng tiền lệ `PUT /sheets/:sheetId/invoice` (trang Hóa
 đơn đầu ra) và mục `/api/personnel` (`/:id/accounting-note`, `/:id/payment`): kế toán không có
-`quote:read:*`, không qua `canOnQuote` / `loadAuthorizedQuote`, nên `GET /api/quotes/:id` của kế toán vẫn
-**403** (bảng diễn viên bên dưới). Bù lại bằng T.NGUYÊN trên ĐÚNG hàng: TÍCH MỚI chỉ cho hàng thuộc tập
+`quote:read:*`, không qua `canOnQuote` / `loadAuthorizedQuote`. Từ 2026-12-22 `GET /api/quotes/:id` của kế toán mở được
+báo giá khách **đã chốt** (`quote:read:converted`, chỉ xem); báo giá chưa chốt vẫn **403** (bảng diễn viên bên dưới). Bù lại bằng T.NGUYÊN trên ĐÚNG hàng: TÍCH MỚI chỉ cho hàng thuộc tập
 trang (đã duyệt, báo giá chưa xoá), quyền kiểm theo TỪNG TRƯỜNG, và phản hồi không bao giờ mang tổng tiền
 báo giá, thông tin khách hay ảnh.
 
-### Khoá quyền của tiền nội bộ và hai trang hoá đơn (2026-10-06)
+⁶ Từ 2026-12-22. Người có `invoice:input:approve` mà KHÔNG có `invoice:page` chỉ nhận những khoản đang có lệnh chi, không kèm
+lịch sử ảnh chứng từ (`proofs` rỗng, `vatProofByName` trống) và không mở được ảnh (`GET …/proof` vẫn đòi `invoice:page` +
+`invoice:input:pay`). Ghi chú kế toán thì có, vì trang Duyệt chi hiện nó để người duyệt đọc.
+
+### Khoá quyền của tiền nội bộ và hai trang hoá đơn (2026-10-06, bổ sung 2026-12-22)
 
 | Khoá | Nhãn (`src/permissions.ts`) | Mặc định | Dùng ở đâu |
 |---|---|---|---|
@@ -128,12 +136,15 @@ báo giá, thông tin khách hay ảnh.
 | `invoice:edit` | Sửa hóa đơn | Kế toán, Admin | đầu ra: số HĐ / ngày HĐ / PO / CTy…; đầu vào: **Ngày hóa đơn** + **Ghi chú kế toán** |
 | `invoice:pay` | Đánh dấu thanh toán (ngày thu tiền) | Kế toán, Admin | CHỈ ngày **THU** tiền (tiền VÀO) ở trang đầu ra — không dùng cho tiền RA |
 | `invoice:input:pay` | Hóa đơn đầu vào: tích ĐÃ CHI + ảnh chứng từ | Kế toán, Admin | **MỚI.** Tích / bỏ tích đã chi, đính / thay / gỡ / XEM ảnh ủy nhiệm chi; ở đường Lưu báo giá: người có nó được đổi số lượng / đơn giá / số ngày của hàng đã chi. Không thuộc `ADMIN_ONLY_PERMISSIONS`; `invoice:manage` (cũ) bắc cầu ra `edit` + `pay` nhưng **không** ra khoá này |
+| `invoice:input:approve` | Duyệt chi (Duyệt TT) khoản hóa đơn đầu vào | Admin | **2026-12-22.** Trang **Duyệt chi**: duyệt / không duyệt / bỏ duyệt từng lần chi kế toán gửi. Cấp cho người duyệt bằng quyền riêng của tài khoản. KHÁC `quote:internal:approve` (duyệt HÀNG trong báo giá — chỉ đưa khoản sang trang của kế toán) |
+| `quote:read:converted` | Xem báo giá khách ĐÃ CHỐT | Kế toán, Admin | **2026-12-22.** CHỈ XEM và xuất bản hiện tại của báo giá `converted` (`docDuocBaoGia`). Không mở danh sách báo giá, lịch sử phiên bản, báo giá nháp hay đường ghi nào |
 | `quote:internal:view` | Xem CHỈ bảng nội bộ (ẩn báo giá) | cấp riêng (tài khoản chi phí) | view lược ⁴ — chỉ xem |
 | `quote:internal:pay` | [CŨ — không còn tác dụng] Thanh toán từng dòng nội bộ | — | Rời ma trận phân quyền (trang Phân quyền không còn hiện ô này), không chỗ nào kiểm. Hằng số giữ lại (như `product:*`, `role:assign`) để vai trò / tài khoản đang lưu khoá này vẫn lưu lại được |
 
 Vai trò `accountant` hoặc tài khoản kế toán đã bị **ghi đè quyền** (bảng `RolePermission` / quyền riêng
 từng người) thì KHÔNG tự nhận `invoice:input:pay` — ghi đè thay hẳn bộ mặc định. Hỏng theo hướng đóng
-(không mất dữ liệu, nhưng kế toán chưa tích được): admin tích ô mới ở trang Phân quyền / Quản lý nhân viên.
+(không mất dữ liệu, nhưng kế toán chưa tích được): admin tích ô mới ở trang Phân quyền / Quản lý nhân viên. Hai khoá thêm ngày
+2026-12-22 (`invoice:input:approve`, `quote:read:converted`) cũng vậy.
 
 ## `/api/customers` — 8 endpoint
 
@@ -148,12 +159,13 @@ từng người) thì KHÔNG tự nhận `invoice:input:pay` — ghi đè thay h
 | POST | `/:id/follow-ups` | ✓ | `customer:note:add` + đọc được KH | all/own | `canScoped(read)` | — | — | — | OK |
 | POST | `/follow-ups/:fid/done` | ✓ | người được giao **hoặc** `customer:edit:*` | own | qua `followUp.customer` | — | — | — | OK |
 
-## `/api/personnel` — 13 endpoint
+## `/api/personnel` — 14 endpoint
 
 | M | Đường dẫn | AUTH | QUYỀN | P.VI | T.NGUYÊN | T.THÁI | N.CẢM | TEST | TT |
 |---|---|---|---|---|---|---|---|---|---|
 | GET | `/` | ✓ | `personnel:read:own` | all/own | lọc `createdById` | — | **PII** | `personnel.test.js` | OK |
 | GET | `/projects` | ✓ | `personnel:create` | all/own | lọc `createdById` | chỉ `converted` | — | — | OK |
+| GET | `/hdns-cho` | ✓ | `personnel:read:own` | all/own | thiếu `personnel:read:all` → chỉ báo giá mình tạo | mọi báo giá trừ `lost` (chưa chốt thì chỉ hiện, không lập hồ sơ được vì chưa có mã dự án) · hàng chứng từ HĐNS chưa lập đủ hồ sơ, KỂ CẢ hàng chưa duyệt · hàng có hồ sơ do người KHÁC lập thì số còn lại bị ẩn (`conLaiAn`) với người thiếu `personnel:read:all` — trừ ra là biết lương | $ | `so-hop-dong-hdns-nghiem-thu` | OK |
 | POST | `/` | ✓ | `personnel:create` | — | ghim `createdById = me` | — | **PII** | — | OK |
 | GET | `/:id` | ✓ | `personnel:read:*` | all/own | `canScoped(createdById)` | — | **PII** | `personnel.test.js` | OK |
 | PUT | `/:id` | ✓ | `personnel:edit:*` | all/own | `canScoped` | — | **PII** | `personnel.test.js` | OK |
@@ -304,7 +316,8 @@ oracle phân loại tài khoản) · `/api/auth/change-password` (xoay định d
 | **manager** (Account) | own+gửi | all | đọc+giá vốn | own | all | dự án own | nhật ký |
 | **account_hn** | **chỉ bảng HN được giao** | **403** | **403** | 403 | 403 | 403 | 403 |
 | **hr** | **403** | **403** | **403** | đọc all | 403 | 403 | 403 |
-| **accountant** | **403** | **403** | **403** | đọc all + đánh dấu TT | 403 | Hóa đơn đầu ra (nhập) + Hóa đơn đầu vào (đã chi · ảnh · ngày HĐ · ghi chú) | 403 |
+| **accountant** | chỉ xem báo giá **đã chốt**; còn lại **403** | **403** | **403** | đọc all + đánh dấu TT | 403 | Hóa đơn đầu ra (nhập) + Hóa đơn đầu vào (gửi lệnh chi · thanh toán khi đã duyệt · ảnh · ghi chú) | 403 |
+| **người duyệt chi** (chỉ `invoice:input:approve`) | **403** | **403** | **403** | 403 | 403 | trang Duyệt chi: xem + duyệt lệnh chi, không ảnh chứng từ | 403 |
 | **tài khoản bị gỡ sạch quyền** | **403** | **403** | **403** | **403** | **403** | **403** | **403** |
 | **account phụ** (được thêm vào 1 báo giá) | xem đủ · sửa đúng vùng được tick | theo quyền riêng | theo quyền riêng | theo quyền riêng | theo quyền riêng | **403** (lọc `createdById`) | theo quyền riêng |
 

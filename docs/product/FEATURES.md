@@ -6,7 +6,7 @@ lại stack, cách dựng máy, bảng lệnh npm hay cây thư mục — nhữn
 - [README.md](../../README.md) — công nghệ và hai bài toán khó của sản phẩm
 - [docs/development/SETUP.md](../development/SETUP.md) — dựng môi trường, bảng npm script
 - [docs/architecture/ARCHITECTURE.md](../architecture/ARCHITECTURE.md) — hệ thống ghép lại thế nào
-- [docs/product/ROLES_PERMISSIONS.md](ROLES_PERMISSIONS.md) — ai được gọi endpoint nào (147 endpoint)
+- [docs/product/ROLES_PERMISSIONS.md](ROLES_PERMISSIONS.md) — ai được gọi endpoint nào (149 endpoint)
 
 QuanLY là **công cụ nội bộ** của Gia Nguyễn / Colorfull. Không có khách hàng ngoài,
 không có gói cước, không có self-service đăng ký: tài khoản do admin mời.
@@ -202,11 +202,15 @@ Hai loại **Chi Phí HCM** và **Phí Khách Hàng** có cột **Duyệt** theo
   (`reconcileExtraApprovals` trong [`src/services/quoteService.ts`](../../src/services/quoteService.ts)) —
   gửi `approved: true` trong payload **không** tự duyệt được.
 
-Mỗi hàng nội bộ **đã duyệt** còn là một **khoản chi** của kế toán: tích **đã chi** kèm **ảnh
-chứng từ** (ủy nhiệm chi), ghi **Ngày hóa đơn** + **Ghi chú kế toán**. Từ 2026-10-06 việc đó làm ở
+Từ 2026-12-22 mỗi bảng có thêm cột **TT có thuế** (theo chứng từ của hàng: VAT cộng % VAT, HĐNS = thực nhận ÷ 9 × 10, TM giữ
+nguyên), dòng **TỔNG TIỀN** dưới bảng, và bảng "Tổng Chi Phí HCM" hai cột **Tổng** (mọi hàng) và **CP đã duyệt** (số đổ sang
+Quản lý dự án), hiện cả khi chỉ có một sheet.
+
+Mỗi hàng nội bộ **đã duyệt** còn là một **khoản chi** của kế toán: gửi **lệnh chi**, thanh toán khi lệnh được duyệt, kèm **ảnh
+chứng từ** (ủy nhiệm chi) và **Ghi chú kế toán**. Từ 2026-10-06 việc đó làm ở
 trang **Hóa đơn đầu vào** (mục 5), **không còn ở màn soạn báo giá** — màn soạn không còn cột / nút thanh
 toán (chủ repo: "cái thanh toán bên đó là cho kế toán, không nằm trong kia nữa"). Quyền
-`invoice:input:pay` cho đã chi + ảnh, `invoice:edit` cho ngày HĐ + ghi chú.
+`invoice:input:pay` cho lệnh chi + thanh toán + ảnh, `invoice:edit` cho ghi chú.
 
 - Dữ liệu ở **bảng riêng** `InputInvoiceEntry` (khoản) / `InputInvoiceProof` (ảnh), không trong JSON của
   sheet — nên không đường Lưu báo giá, nhân bản hay lùi phiên bản nào ghi đè được nó. Ảnh **vẫn là
@@ -388,7 +392,7 @@ phải lọc ở giao diện. `account_hn` bị chặn cả route lẫn API anal
 Bảng 23 cột. Bốn cột đầu (Trạng thái · Phim · Hạng Mục · Báo Giá) **khoá cố định**
 để cuộn ngang vẫn đối chiếu được.
 
-Cột **tự lấy** từ báo giá: Báo Giá (trước VAT) · Thành Tiền VAT · Mã Sản Xuất ·
+Cột **tự lấy** từ báo giá: Báo Giá (chưa VAT) · Thành Tiền VAT · Mã Sản Xuất ·
 Cty Xuất Hoá Đơn · Ngày Thi Công · Team client (mã KH) · Account (người tạo).
 
 Cột **tổng hợp**: Chi Phí HCM / Báo Giá Hà Nội / Phí Khách Hàng = tổng các bảng nội
@@ -401,6 +405,9 @@ vẫn còn trong CSDL nhưng **đã bắc cầu** thành `quote:sign:own` khi re
 đừng thêm nhánh kiểm `canSign` mới.
 
 Sửa một ô chỉ cập nhật đúng dòng đó, không vẽ lại cả trang (không mất focus / vị trí cuộn).
+
+Từ 2026-12-22: bấm bốn cột đầu mở báo giá **đúng sheet** của dòng; các cột bên phải chỉ chọn chữ để copy (mã PO, số hóa đơn, ngày
+hóa đơn…), không mở báo giá. Lọc **Team client** bằng ô tích, chọn được nhiều khách. Thẻ tổng có thêm **Tổng CP khách hàng**.
 
 ---
 
@@ -442,7 +449,23 @@ Hóa đơn đầu ra: liệt kê mọi **hàng bảng nội bộ ĐÃ DUYỆT** 
   tiền · chứng từ (VAT / HĐNS / TM) · lưu kho · ngày + người duyệt · cột **Kế toán** (đã chi + ngày chi, có ảnh
   hay chưa, ngày HĐ, ghi chú). Lọc theo loại bảng, chứng từ, đã chi, có ngày HĐ hay chưa, trạng thái báo giá,
   khoảng ngày duyệt; tìm không dấu (cả ghi chú KT, ngày HĐ, người đánh dấu); sắp theo ngày duyệt / thành tiền.
-- **Ghi ở hộp "Khoản chi"** (mở từ cột Kế toán): tích **Đã chi** kèm **ảnh ủy nhiệm chi** (`invoice:input:pay`
+- **Chi nhiều lần, có duyệt** (từ 2026-12-22, thay việc tích thẳng Đã chi). Ba bước, ba dấu riêng:
+  1. Kế toán nhập **số tiền lần này** ở hộp Khoản chi rồi Lưu — thành một **lệnh chi**, tự sang trang **Duyệt chi** và báo cho người
+     duyệt. Số lần chi không giới hạn (trần kỹ thuật 200).
+  2. Người có `invoice:input:approve` **đồng ý / không đồng ý** (kèm lý do) ở trang **Duyệt chi** (`#/duyet-chi`). Người lập lệnh không
+     tự duyệt lệnh của mình, trừ quản trị. Duyệt cộng vượt số phải trả thì phải xác nhận riêng.
+  3. Lệnh đã duyệt mới có nút **Thanh toán** cho kế toán — lúc đó mới là tiền ra, có ngày thanh toán và hình thức riêng từng lần.
+
+  Khoản tự đóng "Đã chi" khi các lần đã thanh toán đủ số **phải trả có thuế**; kế toán đóng tay được khi đã đủ tiền trước thuế (có câu
+  xác nhận nêu số còn thiếu). Khoản đã tích Đã chi từ trước đợt này giữ nguyên, không bị hỏi lại.
+- **Hai lần duyệt là hai việc khác nhau**: account duyệt HÀNG trong báo giá (cột **Account duyệt**) chỉ đưa khoản sang trang này; người
+  duyệt chi duyệt TIỀN từng lần (cột **Duyệt TT**).
+- **VAT 8% / 10%** chọn theo từng khoản có chứng từ VAT ngay trong hộp Khoản chi; không chọn thì theo % VAT của báo giá, bấm "Theo báo
+  giá" để bỏ mức riêng. Đổi mức làm đổi số phải trả, có thể mở lại khoản đã đóng. Khoản đã chi từ trước khi có các lần chi thì phải bỏ
+  đánh dấu trước mới đổi được (409 `khoan-da-chi`). Lùi app về bản trước đợt này thì mức riêng không được đọc: số phải trả tính lại theo
+  báo giá.
+- **Ghi ở hộp "Khoản chi"** (mở từ cột Kế toán) — *mô tả gốc 2026-10-06; ô Ngày hóa đơn nay chỉ đọc, ngày thanh toán nằm ở từng lần
+  chi*: tích **Đã chi** kèm **ảnh ủy nhiệm chi** (`invoice:input:pay`
   — ngày chi do máy chủ đóng dấu lúc tích; ảnh không bắt buộc, khoản đã chi mà thiếu ảnh hiện "⚠ chưa có
   ảnh"), **Ngày hóa đơn** + **Ghi chú kế toán** (`invoice:edit`, tối đa 1000 ký tự). Bỏ tích / thay ảnh / gỡ
   ảnh chỉ **rút** ảnh cũ vào lịch sử — vẫn xem lại được, tối đa 20 ảnh một khoản. Thiếu quyền ô nào thì ô
@@ -498,7 +521,14 @@ Hệ thống làm được:
   rơi về đó — cột cũ chỉ bỏ ở một migration riêng sau khi xác minh 100% đã chuyển
   (`npm run proof:migrate` / `proof:verify`). Quyền tải ảnh bám vào **quyền đọc hồ sơ**,
   không bám vào "ai đã tải lên".
-- **Sinh hợp đồng dịch vụ `.docx`** từ mẫu công ty.
+- **Sinh hợp đồng dịch vụ `.docx`** từ mẫu công ty, theo công ty của dự án (Gia Nguyễn / Colorfull — phần pháp lý Colorfull còn để chấm
+  tới khi có thông tin).
+- **Số hợp đồng tự cấp** (từ 2026-12-22) dạng `2026/12/001-GN`, `2026/12/001-CLF`: đếm riêng theo công ty và tháng bắt đầu làm, gõ tay
+  được, trùng thì báo. Chỉ cấp khi có người Lưu hồ sơ — hồ sơ cũ không được cấp hồi tố.
+- **HĐNS chờ lập hồ sơ** (từ 2026-12-22): hàng bảng nội bộ có chứng từ **HĐNS** hiện ở đầu trang Nhân sự, kể cả khi hàng chưa duyệt
+  (hợp đồng thường làm trước khi duyệt chi); báo giá đã chốt thì bấm "Lập hồ sơ" là điền sẵn dự án, ngày, tiền. Một hàng nhiều người thì lập nhiều hồ sơ, đủ tiền thì hàng rời danh sách.
+- **Bảng nghiệm thu theo ca / ngày** (từ 2026-12-22) trong hồ sơ, in vào biên bản nghiệm thu (BBNT) của tệp hợp đồng. Bảng này được mã
+  hoá khi lưu như lương.
 - **Mã hoá PII khi lưu**: CCCD, số tài khoản, lương mã hoá AES-256-GCM khi có
   `PII_ENC_KEY`. Khi bật mã hoá, **CCCD bị loại khỏi cột tìm kiếm** `searchText` —
   vì cột đó nằm phẳng ngay cạnh trong cùng bản dump, để CCCD ở đó thì mã hoá chỉ còn
@@ -581,7 +611,7 @@ ghi đè ở hai mức:
 
 Cả hai được resolve lại **mỗi request** từ CSDL. Vì vậy **đừng đọc bảng vai trò như
 một danh sách cố định** — nguồn sự thật là
-[`src/permissions.ts`](../../src/permissions.ts) và ma trận đầy đủ 147 endpoint ở
+[`src/permissions.ts`](../../src/permissions.ts) và ma trận đầy đủ 149 endpoint ở
 [ROLES_PERMISSIONS.md](ROLES_PERMISSIONS.md), có
 `scripts/ci/endpoint-inventory.mjs --check` đối chiếu ở CI.
 
@@ -593,7 +623,7 @@ một danh sách cố định** — nguồn sự thật là
 | `manager` | Account | làm báo giá của mình + báo giá được thêm làm thành viên; chốt/không-chốt theo khách; xem dự án của mình |
 | `account_hn` | Account HN | **chỉ** điền giá Hà Nội của báo giá được giao |
 | `hr` | Nhân sự | **chỉ xem** hồ sơ nhân sự |
-| `accountant` | Kế toán | xem hồ sơ nhân sự + đánh dấu thanh toán + ghi chú kế toán; nhập hoá đơn đầu ra; ở trang Hóa đơn đầu vào tích đã chi + ảnh chứng từ, ghi ngày HĐ + ghi chú — **không** thấy báo giá |
+| `accountant` | Kế toán | xem hồ sơ nhân sự + đánh dấu thanh toán + ghi chú kế toán; nhập hoá đơn đầu ra; ở trang Hóa đơn đầu vào gửi lệnh chi, thanh toán khi đã duyệt, đính ảnh chứng từ, ghi chú; **chỉ xem** báo giá khách đã chốt |
 
 > Cột nhãn lấy từ `ROLE_LABEL` ở [`web/src/lib/format.tsx`](../../web/src/lib/format.tsx)
 > — một nguồn duy nhất cho mọi màn. Đáng chú ý: `manager` hiện là **"Account"**, không

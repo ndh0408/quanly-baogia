@@ -55,7 +55,8 @@ Tám điều mà sơ đồ **không** nói ra được, và đều quan trọng:
   Không có hàng = chưa có ghi chú; cả chữ lẫn màu rỗng thì hàng bị xoá.
 * **Khoản chi kế toán của trang Hóa đơn đầu vào (từ 2026-10-06) cũng là bảng RIÊNG**:
   `InputInvoiceEntry` — một hàng cho mỗi hàng bảng nội bộ đã có dữ liệu kế toán (đã chi + người /
-  ngày tích, ngày HĐ, ghi chú KT, ảnh chụp hàng lúc tích, `version` khoá lạc quan riêng), định vị bằng
+  ngày tích, ngày HĐ, ghi chú KT, các lần chi `paymentParts`, mức `vatPercent` riêng, ảnh chụp hàng lúc tích, `version` khoá lạc quan
+  riêng), định vị bằng
   `@@unique([quoteId, side, rid])` với `side` = `sheet` (HCM + Phí KH của MỌI trang, gộp để "Chuyển
   loại" không làm khoản mồ côi) | `hn` (`Quote.hnTables`); và `InputInvoiceProof` — ảnh ủy nhiệm chi.
   Bốn lý do, đều là cách mất bằng chứng tài chính nếu để trong JSON hàng: (1) mọi đường Lưu viết lại

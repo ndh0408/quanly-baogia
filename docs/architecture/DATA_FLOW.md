@@ -80,7 +80,7 @@ Hai lớp phân quyền, và **không lớp nào thay được lớp kia**:
 | Năng lực | `requirePermission(...)` ở route | "Tài khoản này được phép làm hành động này không?" |
 | Phạm vi bản ghi | `canOnQuote` / `canScoped` / `quoteScopeWhereOrThrow` trong service | "Được phép làm nó **trên bản ghi cụ thể này** không?" |
 
-Bỏ lớp thứ hai là IDOR. Ma trận đầy đủ cho cả 147 endpoint:
+Bỏ lớp thứ hai là IDOR. Ma trận đầy đủ cho cả 149 endpoint:
 [ROLES_PERMISSIONS.md](../product/ROLES_PERMISSIONS.md).
 
 ### 1.4 Prisma → Postgres
@@ -315,6 +315,10 @@ BEGIN
 COMMIT
 emitChange("inputInvoice") đúng một lần · audit quote.internal.pay / unpay / ke-toan (không chép ảnh)
 ```
+
+Từ 2026-12-22 tiền chi nằm ở `paymentParts` (JSON, mỗi phần tử một lần chi: số tiền, dấu duyệt / không duyệt, dấu đã thanh toán).
+`PUT /api/quotes/input-invoices/duyet-chi` → `duyetChi` đi đúng thứ tự khoá trên, mỗi khoản một giao dịch, và chỉ ghi dấu duyệt;
+`paid` vẫn do `ghiKhoanChi` đặt khi các lần đã thanh toán đủ số phải trả. `vatPercent` NULL = theo báo giá.
 
 Không ghi `Quote` hay `QuoteSheet`: `Quote.updatedAt` (mốc khoá lạc quan của màn soạn) không đổi nên
 người đang soạn báo giá không ăn 409; không sinh `QuoteVersion`.

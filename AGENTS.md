@@ -81,6 +81,9 @@ quy là làm hỏng công việc của người khác.
   chốt `hangVetThieuRid` (hàng đã trả thiếu rid → 400 `hang-da-chi-thieu-ma`). Bản đồ `prior` của
   reconcile lấy bản ĐẦU khi trùng. Bất biến KT-1…KT-8: chú thích đầu `src/khoanChi.ts` và
   `src/services/inputInvoiceService.ts`.
+- **Tiền RA đi qua ba dấu** (từ 2026-12-22, `InputInvoiceEntry.paymentParts`): kế toán lập lệnh → người có
+  `invoice:input:approve` duyệt ở trang Duyệt chi → kế toán bấm Thanh toán. Máy chủ chặn thanh toán lần chưa duyệt và chặn
+  người lập tự duyệt (trừ quản trị) — đừng thêm đường ghi `paid` nào đi tắt qua hai chốt này. Duyệt HÀNG trong báo giá là việc khác.
 
 ## Chốt chặn — đừng vô hiệu hoá
 
