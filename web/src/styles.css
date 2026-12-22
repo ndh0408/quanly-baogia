@@ -6288,7 +6288,7 @@ button.qn-text:hover {
 .excel-table td.col-luu-kho {
   text-align: center;
 }
-/* TT CÓ THUẾ (2026-12-22): chỉ đọc, tự tính theo loại chứng từ — nền như ô Thành tiền để không ai bấm vào gõ. */
+/* TT SAU THUẾ (2026-12-22): chỉ đọc, tự tính theo loại chứng từ — nền như ô Thành tiền để không ai bấm vào gõ. */
 .excel-table td.col-co-thue {
   text-align: right;
   white-space: nowrap;

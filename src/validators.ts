@@ -6,6 +6,7 @@ import { MAU_GHI_CHU, GHI_CHU_TOI_DA } from "./quoteListNote.js";
 import { COT_SAP_XEP, TRANG_THAI_BAO_GIA, docCsv } from "./quoteListFilter.js";
 import { laNgayLich } from "./vnTime.js";
 import { TRAN_LAN_CHI } from "./khoanChi.js";
+import { MA_CHUNG_TU } from "./thue-chi.js";
 
 // Global Vietnamese fallback for any rule without its own message. Runs here (module
 // body, after imports) so config.js env parsing above keeps its operator-facing text,
@@ -309,12 +310,12 @@ const itemSchema = z.object({
   notes: z.string().max(2000).optional().nullable(),
   internalNote: z.string().max(2000).optional().nullable(),   // ghi chú nội bộ — KHÔNG xuất Excel
   // BA CỘT CHỈ CỦA BẢNG NỘI BỘ (Chi phí HCM · Phí khách hàng · Hà Nội), người dùng yêu cầu 2026-09-25:
-  // "NS" chữ tự do như ô ghi chú, "LƯU KHO" tích chọn, "CHỨNG TỪ" một trong VAT / HĐNS / TM. Khai ở
+  // "NS" chữ tự do như ô ghi chú, "LƯU KHO" tích chọn, "CHỨNG TỪ" một trong VAT 8% / VAT 10% / HĐNS / TM (mã: src/thue-chi.ts). Khai ở
   // itemSchema chung vì bảng nội bộ dùng lại schema này — lưới chính không có cột nào đọc chúng, và
   // `buildSheetsCreate` chỉ chép từng trường đã biết nên chúng không lọt xuống QuoteItem.
   ns: z.string().max(2000).optional().nullable(),
   luuKho: z.boolean().optional(),
-  chungTu: z.enum(["VAT", "HDNS", "TM"], { error: "Chứng từ chỉ nhận VAT, HĐNS hoặc TM" }).optional().nullable(),
+  chungTu: z.enum(MA_CHUNG_TU, { error: "Chứng từ chỉ nhận VAT 8%, VAT 10%, HĐNS hoặc TM" }).optional().nullable(),
   // Raw Excel-style formulas per numeric field (editor metadata only, e.g.
   // {"unitPrice":"=2000+3000"}). Declared so Zod KEEPS it instead of stripping it
   // (unknown keys are dropped by default), otherwise the "remember formula" feature

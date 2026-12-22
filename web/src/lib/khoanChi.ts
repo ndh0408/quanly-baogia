@@ -6,6 +6,7 @@
 // tự suy luận khác nhau về "đã đổi gì", "tích được không", "hàng này đang ở trạng thái nào".
 import { TEN_PHAM_VI, type HinhThucChi, type InputInvoiceRow, type PhiaKhoanChi, type ThanKhoanChi, type TrangThaiHangDauVao } from "./api";
 import { fmtMoney } from "./format";
+import { loaiChungTu } from "../../../shared/thue-chi";
 import { chupLan, ganNhapLan, type NhapLan } from "./lanChi";
 
 /** Nhãn loại bảng nội bộ — cùng chữ với bộ lọc "Loại bảng" và huy hiệu ở cột Hạng mục. */
@@ -114,7 +115,7 @@ export const laPdfDataUrl = (s: string | null | undefined): boolean => typeof s 
  */
 export type TrangThaiVat = "chua-vat" | "da-vat" | "vat-chua-tt";
 export function trangThaiVat(chungTu: unknown, paid: boolean, coHdVat: boolean): TrangThaiVat | null {
-  if (chungTu !== "VAT") return null;
+  if (loaiChungTu(chungTu) !== "VAT") return null;
   if (paid) return coHdVat ? "da-vat" : "chua-vat";
   return coHdVat ? "vat-chua-tt" : null;
 }

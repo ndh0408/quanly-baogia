@@ -110,7 +110,7 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
   dangXuLy?: boolean;
   /** Đổi giá trị khi nơi gọi vừa GỘP trạng thái mới từ máy chủ vào `tables` (không thay mảng) — chụp lại các hàng khoá. */
   dongBo?: unknown;
-  /** % VAT của báo giá — cho cột "TT CÓ THUẾ" của hàng chứng từ VAT. */
+  /** % VAT của báo giá — cho cột "TT SAU THUẾ" của hàng chứng từ VAT. */
   vatPercent?: number;
 }) {
   const [, setTick] = useState(0);

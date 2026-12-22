@@ -56,7 +56,7 @@ describe("InternalQuoteView — ba cột NS · CHỨNG TỪ · LƯU KHO (chỉ �
   it("tiêu đề cùng thứ tự / nhãn như lưới soạn: sau Thành tiền, trước Thanh toán", async () => {
     await mo();
     for (const i of [0, 1]) {
-      expect(tieuDe(i), `bảng ${i}`).toEqual(["Hạng mục", "SL", "Đơn giá", "Thành tiền", "NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO", "Thanh toán"]);
+      expect(tieuDe(i), `bảng ${i}`).toEqual(["Hạng mục", "SL", "Đơn giá", "Thành tiền", "NS", "CHỨNG TỪ", "TT SAU THUẾ", "LƯU KHO", "Thanh toán"]);
     }
   });
 
@@ -81,7 +81,7 @@ describe("InternalQuoteView — ba cột NS · CHỨNG TỪ · LƯU KHO (chỉ �
     // 2026-10-06: tích ĐÃ CHI + ảnh chứng từ rời màn này sang trang Hóa đơn đầu vào (kế toán, invoice:input:pay).
     // quote:internal:pay không còn mở nút "Thanh toán" nào — kể cả ở bảng Hà Nội.
     expect(thung.querySelectorAll("table button, table a"), "còn nút thanh toán trong bảng").toHaveLength(0);
-    // Mỗi hàng đủ 9 ô (từ 2026-12-22 có thêm TT CÓ THUẾ), dòng Tổng cũng phủ đủ 9 cột.
+    // Mỗi hàng đủ 9 ô (từ 2026-12-22 có thêm TT SAU THUẾ), dòng Tổng cũng phủ đủ 9 cột.
     for (const tr of hangs) expect(tr.querySelectorAll("td")).toHaveLength(9);
     const tong = [...bang(0).querySelectorAll("tfoot td")].reduce((n, td) => n + ((td as HTMLTableCellElement).colSpan || 1), 0);
     expect(tong).toBe(9);

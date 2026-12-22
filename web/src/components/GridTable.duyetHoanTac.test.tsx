@@ -120,7 +120,7 @@ describe("bảng nội bộ: cột NS · CHỨNG TỪ · LƯU KHO", () => {
   it("chỉ hiện khi bật cotNoiBo, đứng sau GHI CHÚ và trước DUYỆT", () => {
     moLuoiNoiBo([mk({ name: "Nước suối" })]);
     const td = tieuDe();
-    expect(td.slice(td.indexOf("GHI CHÚ"), td.indexOf("DUYỆT") + 1)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO", "DUYỆT"]);
+    expect(td.slice(td.indexOf("GHI CHÚ"), td.indexOf("DUYỆT") + 1)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "TT SAU THUẾ", "LƯU KHO", "DUYỆT"]);
   });
 
   it("lưới không bật (lưới chính) thì không có ba cột", async () => {
@@ -138,7 +138,7 @@ describe("bảng nội bộ: cột NS · CHỨNG TỪ · LƯU KHO", () => {
     expect(kho.checked).toBe(true);
 
     const chon = hop!.querySelector('tr[data-row="0"] td.col-chung-tu select') as HTMLSelectElement;
-    expect([...chon.options].map((x) => x.textContent)).toEqual(["—", "VAT", "HĐNS", "TM"]);
+    expect([...chon.options].map((x) => x.textContent)).toEqual(["—", "VAT 8%", "VAT 10%", "HĐNS", "TM"]);
     act(() => { chon.value = "HDNS"; chon.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(items[0].chungTu).toBe("HDNS");
     act(() => { chon.value = ""; chon.dispatchEvent(new Event("change", { bubbles: true })); });

@@ -9,7 +9,7 @@ import type { DaChiTheoRid } from "../lib/daChiHang";
 import { sapMauHienThi, mauMacDinhMoi } from "../lib/thuTuMau";
 import { useGiuHangKhoa } from "../lib/giuHangKhoa";
 import { hoiDoiMauBoSoCa } from "../lib/soCa";
-import { tienCoThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
+import { thueSuatVat, tienCoThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
 
 // Port "Bảng nội bộ" (public/js/editor.js drawExtraTables). Mỗi LOẠI (HCM · HN · Phí KH) tách RIÊNG;
 // mỗi loại có N sheet (lưới ĐẦY ĐỦ như báo giá: template/công thức/nhóm/copy-paste/undo — qua GridTable)
@@ -60,7 +60,8 @@ export function tongMoiHang(t: ExtraTable, usesDays?: boolean, usesShifts?: bool
     if (it.kind === "section" || it.kind === "subsection" || it.kind === "info") continue;
     const tien = tienHang(it, usesDays, usesShifts);
     tong += tien;
-    coThue += tienCoThue(tien, (it as unknown as Record<string, unknown>).chungTu, mucVat[String((it as { rid?: unknown }).rid ?? "")] ?? vatPercent) ?? tien;
+    const { chungTu, rid } = it as unknown as Record<string, unknown>;
+    coThue += tienCoThue(tien, chungTu, thueSuatVat(mucVat[String(rid ?? "")], chungTu, vatPercent)) ?? tien;
   }
   return { tong, coThue };
 }
@@ -173,7 +174,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
   thanhChung?: ThanhChung;
   /** Trạng thái ĐÃ CHI từng hàng (phía "sheet" của useDaChiBaoGia) — cột Thanh toán chỉ xem. */
   daChi?: DaChiTheoRid | null;
-  /** % VAT của báo giá — cho cột "TT CÓ THUẾ" của hàng chứng từ VAT. */
+  /** % VAT của báo giá — cho cột "TT SAU THUẾ" của hàng chứng từ VAT. */
   vatPercent?: number;
 }) {
   const [, setTick] = useState(0);

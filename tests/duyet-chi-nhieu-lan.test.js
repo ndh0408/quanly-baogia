@@ -125,7 +125,7 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
     q = await tao("q", "converted", [
       hang("tm", "Thuê bàn ghế", "TM"), hang("vat", "Thuê xe", "VAT"), hang("sai", "In ấn", "TM"), hang("mot", "Nước uống", "TM", 300_000),
       hang("vuot", "Vượt tổng", "TM"), hang("vat10", "Xe 10%", "VAT"), hang("tu", "Tự duyệt", "TM"), hang("trai", "Cờ trái nhau", "TM", 1_000_000), hang("khonglenh", "Chưa có lệnh", "TM"),
-      hang("chua", "Chưa duyệt", "TM", 100, { approved: false }), hang("cu", "Đã chi từ trước", "TM", 700_000), hang("cuvat", "Đã chi từ trước, có VAT", "VAT", 1_000_000), hang("ghim", "Ghim mức", "VAT", 1_000_000), hang("anh", "Có chứng từ", "VAT", 1_000_000), hang("doibg", "Báo giá đổi VAT", "VAT", 1_000_000),
+      hang("chua", "Chưa duyệt", "TM", 100, { approved: false }), hang("cu", "Đã chi từ trước", "TM", 700_000), hang("cuvat", "Đã chi từ trước, có VAT", "VAT", 1_000_000), hang("ghim", "Ghim mức", "VAT", 1_000_000), hang("anh", "Có chứng từ", "VAT", 1_000_000), hang("doibg", "Báo giá đổi VAT", "VAT", 1_000_000), hang("ma10", "Chọn VAT 10% trong báo giá", "VAT10", 1_000_000),
     ]);
     qNhap = await tao("nhap", "draft", [hang("n", "Nháp", "TM")]);
     await prisma.inputInvoiceEntry.create({ data: { quoteId: q.id, side: "sheet", rid: "cu", paid: true, paidAt: new Date("2026-11-01"), paidByName: "KT cũ", rowSnapshot: {}, paidSnapshot: { amount: 700_000 }, version: 1 } });
@@ -310,6 +310,24 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
       expect(trong(await ghi("doibg", { vatPercent: 8 })).row, "kế toán tự ghim lại 8%: không nhắc lại như thay đổi từ bên ngoài").toMatchObject({ paid: true, tienDoi: false });
     } finally { await prisma.quote.update({ where: { id: q.id }, data: { vatPercent: 8 } }); }
     expect((await doc()).tienDoi, "khoản đã ghim mức riêng thì báo giá đổi % không ảnh hưởng").toBe(false);
+  });
+
+  it("người soạn chọn VAT 10% ngay trong báo giá (VAT chung 8%): trần chi, số phải trả theo 10%; đổi lại 8% sau khi trả thì trang báo; kế toán chọn riêng thì thắng", async () => {
+    const doc = async () => trong(await (await dn(ketoan)).get("/api/quotes/input-invoices")).data.find((x) => x.quoteId === q.id && x.rid === "ma10");
+    expect(await doc(), "trang kế toán nhận LOẠI chứng từ và mức riêng ra").toMatchObject({ chungTu: "VAT", vatPercent: 10, vatRieng: false, vatBaoGia: 10 });
+    let { row } = trong(await ghi("ma10", { paymentParts: [{ amount: 1_100_001, method: "chuyen-khoan" }] }));
+    expect(trong(await quyet("ma10", "duyet")).loi[0].message, "duyệt quá số phải trả (tính ở 10%) là bị chặn").toContain("1.100.000");
+    row = trong(await ghi("ma10", { paymentParts: guiLai(row, [{ amount: 1_100_000 }]) })).row;
+    trong(await quyet("ma10", "duyet"));
+    row = trong(await ghi("ma10", { paymentParts: guiLai(row, [{ chi: true }]) })).row;
+    expect(row).toMatchObject({ paid: true, daChiLan: 1_100_000, tienDoi: false, thueDoi: null });
+    const [sh] = (await prisma.quote.findUnique({ where: { id: q.id }, include: { sheets: true } })).sheets;
+    const doiMa = (ma) => prisma.quoteSheet.update({ where: { id: sh.id }, data: { extraTables: sh.extraTables.map((t) => ({ ...t, items: t.items.map((it) => (it.rid === "ma10" ? { ...it, chungTu: ma } : it)) })) } });
+    await doiMa("VAT8");
+    try {
+      expect(await doc()).toMatchObject({ paid: true, vatPercent: 8, tienDoi: true, thueDoi: { lucChi: 1_100_000, hienTai: 1_080_000 } });
+      expect(trong(await ghi("ma10", { vatPercent: 10 })).row, "mức kế toán chọn riêng đè mức của hàng").toMatchObject({ vatPercent: 10, vatRieng: true, vatBaoGia: 8, paid: true, thueDoi: null });
+    } finally { await doiMa("VAT10"); }
   });
 
   it("gửi `paid: false` kèm lần thanh toán đủ tiền: cờ cả khoản không trái với các lần", async () => {

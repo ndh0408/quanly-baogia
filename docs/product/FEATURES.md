@@ -202,8 +202,9 @@ Hai loại **Chi Phí HCM** và **Phí Khách Hàng** có cột **Duyệt** theo
   (`reconcileExtraApprovals` trong [`src/services/quoteService.ts`](../../src/services/quoteService.ts)) —
   gửi `approved: true` trong payload **không** tự duyệt được.
 
-Từ 2026-12-22 mỗi bảng có thêm cột **TT có thuế** (theo chứng từ của hàng: VAT cộng % VAT, HĐNS = thực nhận ÷ 9 × 10, TM giữ
-nguyên), dòng **TỔNG TIỀN** dưới bảng, và bảng "Tổng Chi Phí HCM" hai cột **Tổng** (mọi hàng) và **CP đã duyệt** (số đổ sang
+Từ 2026-12-22 cột **Chứng từ** cho chọn thẳng **VAT 8%** / **VAT 10%** (cạnh HĐNS, TM); hàng cũ lưu "VAT" không kèm mức thì theo
+% VAT của báo giá, kế toán chọn mức riêng ở hộp Khoản chi thì mức đó thắng. Mỗi bảng có thêm cột **TT sau thuế** (VAT cộng đúng
+mức của hàng, HĐNS = thực nhận ÷ 9 × 10, TM giữ nguyên), dòng **TỔNG TIỀN** dưới bảng, và bảng "Tổng Chi Phí HCM" hai cột **Tổng** (mọi hàng) và **CP đã duyệt** (số đổ sang
 Quản lý dự án), hiện cả khi chỉ có một sheet.
 
 Mỗi hàng nội bộ **đã duyệt** còn là một **khoản chi** của kế toán: gửi **lệnh chi**, thanh toán khi lệnh được duyệt, kèm **ảnh
@@ -456,7 +457,7 @@ Hóa đơn đầu ra: liệt kê mọi **hàng bảng nội bộ ĐÃ DUYỆT** 
      tự duyệt lệnh của mình, trừ quản trị. Duyệt cộng vượt số phải trả thì phải xác nhận riêng.
   3. Lệnh đã duyệt mới có nút **Thanh toán** cho kế toán — lúc đó mới là tiền ra, có ngày thanh toán và hình thức riêng từng lần.
 
-  Khoản tự đóng "Đã chi" khi các lần đã thanh toán đủ số **phải trả có thuế**; kế toán đóng tay được khi đã đủ tiền trước thuế (có câu
+  Khoản tự đóng "Đã chi" khi các lần đã thanh toán đủ số **phải trả sau thuế**; kế toán đóng tay được khi đã đủ tiền trước thuế (có câu
   xác nhận nêu số còn thiếu). Khoản đã tích Đã chi từ trước đợt này giữ nguyên, không bị hỏi lại.
 - **Hai lần duyệt là hai việc khác nhau**: account duyệt HÀNG trong báo giá (cột **Account duyệt**) chỉ đưa khoản sang trang này; người
   duyệt chi duyệt TIỀN từng lần (cột **Duyệt TT**).

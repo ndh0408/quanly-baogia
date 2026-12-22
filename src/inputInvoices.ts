@@ -25,7 +25,7 @@
 import { extraTableSum, bangNoiBoCoNgay, bangNoiBoCoCa, type MauBangNoiBo } from "./quoteUtils.js";
 import { codeLabel, sheetCode, soMa } from "./quoteCode.js";
 import { namVN } from "./vnTime.js";
-import { thueSuatVat } from "./thue-chi.js";
+import { loaiChungTu, thueSuatVat, type LoaiChungTuChi } from "./thue-chi.js";
 import { daDuyetHangHn, dauDuyetHangHn } from "./hnDuyetHang.js";
 import {
   hangCuaPhia,
@@ -62,7 +62,9 @@ export type HangDauVao = Omit<KhoanChiDto, "key" | "rid" | "quoteId" | "side"> &
   quantity: number; unitPrice: number; days: number | null; amount: number;
   /** Số Ca — chỉ có khoá khi bảng dùng mẫu CINETOUR và hàng mang số (trang Hóa đơn đầu vào in "× N ca"). */
   shifts?: number;
-  ns: string | null; chungTu: "VAT" | "HDNS" | "TM" | null; luuKho: boolean;
+  ns: string | null;
+  /** LOẠI chứng từ; mức VAT của hàng (8 / 10) nằm ở `vatPercent`. */
+  chungTu: LoaiChungTuChi | null; luuKho: boolean;
   approvedAt: string | null; approvedByName: string | null;
   trangThaiHang: TrangThaiHangDauVao;
   /** Ghi được phần kế toán của dòng này không (máy chủ vẫn kiểm lại từng thao tác). */
@@ -92,7 +94,6 @@ export const LY_DO_THIEU_RID_CO_VET = "Hàng cũ đã trả nhưng chưa có mã
 export const LY_DO_TRUNG_RID = "Có hai dòng cùng mã nội bộ trong báo giá — nhờ người soạn mở báo giá và bấm Lưu một lần (máy tự tách mã, mỗi dòng giữ dấu của chính nó), rồi tải lại trang này.";
 export const LY_DO_DA_XOA = "Báo giá đã xoá — chỉ xem.";
 
-const CHUNG_TU = new Set(["VAT", "HDNS", "TM"]);
 const laBang = (t: unknown): t is Record<string, any> => !!t && typeof t === "object" && !Array.isArray(t);
 const chu = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const iso = (v: unknown): string | null => {
@@ -115,7 +116,7 @@ const namDuAn = (q: BaoGiaDauVao): number | null => {
 const thongTinBaoGia = (q: BaoGiaDauVao) => ({
   quoteId: q.id, quoteCode: codeLabel(q), title: tieuDe(q), status: String(q.status ?? ""),
   projectYear: namDuAn(q),
-  vatPercent: thueSuatVat(null, q.vatPercent),   // mức kế toán chọn riêng cho khoản đè lên ở phanKeToan
+  vatPercent: thueSuatVat(null, null, q.vatPercent),   // mức của hàng / mức kế toán chọn riêng đè lên ở phanKeToan
   customerCode: chu(q.customer?.code), customerName: chu(q.customer?.name),
   companyName: chu(q.company?.shortName) ?? chu(q.company?.name), createdByName: chu(q.createdBy?.displayName),
 });
@@ -223,7 +224,7 @@ export function hangHoaDonDauVao(p: {
           ...(coCa && it.shifts != null && Number.isFinite(Number(it.shifts)) ? { shifts: Number(it.shifts) } : {}),
           // Một dòng qua ĐÚNG hàm cộng bảng (category bỏ trống → không lọc "chỉ hàng đã duyệt": đã lọc ở đây rồi).
           amount,
-          ns: chu(it.ns), chungTu: CHUNG_TU.has(String(it.chungTu)) ? (it.chungTu as "VAT" | "HDNS" | "TM") : null, luuKho: !!it.luuKho,
+          ns: chu(it.ns), chungTu: loaiChungTu(it.chungTu), luuKho: !!it.luuKho,
           approvedAt: dong?.at ?? null, approvedByName: dong?.by ?? null,
           trangThaiHang: dong ? "binh-thuong" : side === "hn" ? "hn-chua-duyet" : "chua-duyet",
           coTheGhi: !!rid && !trung,

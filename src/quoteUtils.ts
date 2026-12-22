@@ -12,6 +12,7 @@ import { thangNgayVN } from "./vnTime.js";
 import { canOnQuote, can, PERMISSIONS } from "./permissions.js";
 import { phuTrangThaiHn } from "./hnDuyetHang.js";
 import { codeLabelXuat, laNhap } from "./quoteCode.js";
+import { MA_CHUNG_TU } from "./thue-chi.js";
 
 // Data-URL ảnh base64 hợp lệ TOÀN CHUỖI (không chỉ tiền tố). Dùng để lọc cột "Hình ảnh" khi lưu —
 // khớp validators.customerLogo/itemSchema.images. Kiểm tiền tố sẽ lọt markup thoát thuộc tính src="".
@@ -493,7 +494,7 @@ export function sanitizeExtraTables(tables: any, { valid = ["hcm", "khach"], boC
       // dựng lại từng hàng bằng danh sách trường chứ không chép nguyên.
       ns: it.ns ? String(it.ns).replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim() || null : null,
       luuKho: !!it.luuKho,
-      chungTu: ["VAT", "HDNS", "TM"].includes(it.chungTu) ? it.chungTu : null,
+      chungTu: (MA_CHUNG_TU as readonly unknown[]).includes(it.chungTu) ? it.chungTu : null,
       formulas: (it.formulas && typeof it.formulas === "object" && Object.keys(it.formulas).length) ? it.formulas : undefined,
       // rid = id ỔN ĐỊNH cho từng hàng → server khớp được trạng thái DUYỆT khi non-admin lưu
       // (chống tự duyệt qua payload). approved/approvedAt/approvedBy do reconcileExtraApprovals

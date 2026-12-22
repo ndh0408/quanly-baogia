@@ -104,7 +104,7 @@ describe.runIf(dbAvailable)("Bảng nội bộ: NS · CHỨNG TỪ · LƯU KHO �
     const chu = await dangNhap(chuU);
     const q = nhuClient(await docChu());
     const hcm = bangCua(q, "hcm");
-    Object.assign(hangTen(hcm.items, "Backdrop"), { ns: "Anh Tuấn (đã hoàn ứng)", chungTu: "TM", luuKho: false });
+    Object.assign(hangTen(hcm.items, "Backdrop"), { ns: "Anh Tuấn (đã hoàn ứng)", chungTu: "VAT10", luuKho: false });
     Object.assign(hangTen(hcm.items, "Standee"), { ns: "Kho Q7\ntầng 2", chungTu: "HDNS", luuKho: true });
     Object.assign(hangTen(bangCua(q, "khach").items, "Phí vận chuyển"), { ns: null, chungTu: null, luuKho: true });
     const hnTables = q.hnTables.map((t) => ({ ...t, items: t.items.map((it) => ({ ...it, chungTu: "VAT", luuKho: false })) }));
@@ -112,7 +112,7 @@ describe.runIf(dbAvailable)("Bảng nội bộ: NS · CHỨNG TỪ · LƯU KHO �
     expect(luu.status, JSON.stringify(luu.body).slice(0, 400)).toBe(200);
 
     const sau = await docChu();
-    expect(ba(hangTen(bangCua(sau, "hcm").items, "Backdrop"))).toEqual(["Anh Tuấn (đã hoàn ứng)", "TM", false]);
+    expect(ba(hangTen(bangCua(sau, "hcm").items, "Backdrop"))).toEqual(["Anh Tuấn (đã hoàn ứng)", "VAT10", false]);
     expect(ba(hangTen(bangCua(sau, "hcm").items, "Standee")), "NS nhiều dòng / HĐNS / lưu kho mới").toEqual(["Kho Q7\ntầng 2", "HDNS", true]);
     expect(ba(hangTen(bangCua(sau, "khach").items, "Phí vận chuyển"))).toEqual([null, null, true]);
     expect(ba(hangTen(sau.hnTables[0].items, "Nhân công HN"))).toEqual(["Anh Nam", "VAT", false]);

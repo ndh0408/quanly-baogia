@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { extraTableSum } from "./quoteUtils.js";
 import { httpError } from "./httpError.js";
 import { laNgayLich, homNayVN } from "./vnTime.js";
-import { thueSuatVat } from "./thue-chi.js";
+import { loaiChungTu, thueSuatVat } from "./thue-chi.js";
 import { tongPhaiTra } from "./lan-chi.js";
 
 /**
@@ -557,7 +557,7 @@ export function khoanXemTheoRid(
     out.push({
       rid, paid: tt.paid, paidAt: tt.paidAt, paidByName: tt.paidByName, coAnh: tt.paid && tt.hasPaidProof, paidById: tt.paidById,
       paidMethod: hinhThucHieuLuc(tt.paid, e?.paidMethod),
-      laVat: it.chungTu === "VAT", coHdVat: vatId != null, hdVatLuc: vatId != null ? isoHoacNull(vatLuc.get(vatId)) : null,
+      laVat: loaiChungTu(it.chungTu) === "VAT", coHdVat: vatId != null, hdVatLuc: vatId != null ? isoHoacNull(vatLuc.get(vatId)) : null,
       loaiBang: side === "hn" ? "hanoi" : chu(t.category),
     });
   }
@@ -582,7 +582,7 @@ export function daChiTheoRid(
  */
 export type TrangThaiVat = "chua-vat" | "da-vat" | "vat-chua-tt";
 export function trangThaiVat(chungTu: unknown, paid: boolean, coHdVat: boolean): TrangThaiVat | null {
-  if (chungTu !== "VAT") return null;
+  if (loaiChungTu(chungTu) !== "VAT") return null;
   if (paid) return coHdVat ? "da-vat" : "chua-vat";
   return coHdVat ? "vat-chua-tt" : null;
 }
@@ -689,7 +689,7 @@ export type KhoanChiDto = {
   thueDoi: { lucChi: number; hienTai: number } | null;
   /** % VAT đang áp cho khoản (mức kế toán chọn, chưa chọn thì theo báo giá). */
   vatPercent: number;
-  /** `vatPercent` là mức kế toán chọn riêng cho khoản (false: đang theo báo giá) + mức của báo giá. */
+  /** `vatPercent` là mức kế toán chọn riêng cho khoản (false: đang theo báo giá) + mức theo báo giá (cột CHỨNG TỪ của hàng, hàng cũ thì % VAT chung). */
   vatRieng: boolean;
   vatBaoGia: number;
   invoiceDate: string | null;
@@ -726,7 +726,7 @@ export function dtoKhoanChi(p: {
   const lanChi = docLanChi(entry?.paymentParts);
   const vatId = entry?.currentVatProofId ?? null;
   const vat = vatId != null ? (p.anh ?? []).find((a) => a.id === vatId) : undefined;
-  const vatPercent = thueSuatVat(entry?.vatPercent, p.vatBaoGia);
+  const vatPercent = thueSuatVat(entry?.vatPercent, p.itJson?.chungTu, p.vatBaoGia);
   const phaiTraLucChi = tt.paid ? docAnhChup(entry?.paidSnapshot)?.phaiTra : undefined;
   const phaiTraNay = p.tienHienTai != null && p.itJson ? tongPhaiTra(p.tienHienTai, p.itJson.chungTu, vatPercent) : null;
   const thueDoi = phaiTraLucChi != null && phaiTraNay != null && phaiTraLucChi !== phaiTraNay ? { lucChi: phaiTraLucChi, hienTai: phaiTraNay } : null;
@@ -763,7 +763,7 @@ export function dtoKhoanChi(p: {
     thueDoi,
     vatPercent,
     vatRieng: entry?.vatPercent != null,
-    vatBaoGia: thueSuatVat(null, p.vatBaoGia),
+    vatBaoGia: thueSuatVat(null, p.itJson?.chungTu, p.vatBaoGia),
     invoiceDate: entry ? ngayRaChuoi(entry.invoiceDate) : null,
     paymentParts: lanChi,
     daChiLan: tongDaChiLan(lanChi),

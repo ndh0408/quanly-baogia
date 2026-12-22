@@ -7,7 +7,7 @@
 // ⚠️ HAI BẢN GIỐNG HỆT NHAU: shared/lan-chi.ts (web) và src/lan-chi.ts (máy chủ). Không gộp được: tsconfig.build.json đặt
 // rootDir="src" nên shared/ không vào dist/ — src/ import shared/ là bản production không dựng được. Sửa thì sửa CẢ HAI;
 // tests/shared-src-giong-nhau.test.js bắt lệch.
-import { tienCoThue } from "./thue-chi.js";
+import { loaiChungTu, tienCoThue } from "./thue-chi.js";
 
 export type TrangThaiLan = "cho-duyet" | "tu-choi" | "da-duyet" | "da-chi";
 type DauLan = { duyetLuc?: string | null; tuChoiLuc?: string | null; chiLuc?: string | null };
@@ -25,7 +25,7 @@ export const NHAN_TRANG_THAI_LAN: Record<TrangThaiLan, string> = {
  * trong bảng là số THỰC NHẬN — đúng bằng tiền trả cho người làm (thuế TNCN nộp riêng); TM / chưa chọn = thành tiền.
  */
 export const tongPhaiTra = (tien: number, chungTu: unknown, vatPercent: unknown): number =>
-  chungTu === "VAT" ? tienCoThue(tien, chungTu, vatPercent) ?? tien : tien;
+  loaiChungTu(chungTu) === "VAT" ? tienCoThue(tien, chungTu, vatPercent) ?? tien : tien;
 
 /** Cộng tiền các lần theo trạng thái. `conLai` không âm: chi lố thì hiện ở `lo`. */
 export function congLanChi(ds: ({ amount: number } & DauLan)[], phaiTra: number) {

@@ -1,7 +1,7 @@
 // Thành tiền CÓ THUẾ của khoản chi nội bộ (chị Lan Anh 2026-12-07: "thêm cột thành tiền có thuế, tùy loại thuế"). Một hàm
 // dùng chung cho lưới nội bộ, trang Hóa đơn đầu vào và máy chủ (shared/thue-chi.ts) — lệch nhau là hai màn hai con số.
 import { describe, it, expect } from "vitest";
-import { tienCoThue, thueKhoanChi, nhanThue, thueTncn } from "../shared/thue-chi.ts";
+import { loaiChungTu, MA_CHUNG_TU, tienCoThue, thueKhoanChi, thueSuatVat, nhanThue, thueTncn } from "../shared/thue-chi.ts";
 import { computeTax } from "../src/services/projectRef.ts";
 
 describe("thành tiền có thuế theo loại chứng từ", () => {
@@ -25,6 +25,18 @@ describe("thành tiền có thuế theo loại chứng từ", () => {
     expect(tienCoThue(500_000, "TM", 8)).toBe(500_000);
     expect(thueKhoanChi(500_000, "TM", 8)).toBe(0);
     for (const la of [null, undefined, "", "vat", "KHAC"]) expect(tienCoThue(500_000, la, 8), String(la)).toBeNull();
+  });
+
+  it("mã VAT 8% / VAT 10% của cột CHỨNG TỪ: loại là VAT, mức nằm trong mã; kế toán chọn riêng thì thắng, hàng cũ theo báo giá", () => {
+    expect(MA_CHUNG_TU.map(loaiChungTu)).toEqual(["VAT", "VAT", "VAT", "HDNS", "TM"]);
+    expect(loaiChungTu("VAT5")).toBeNull();
+    expect(thueSuatVat(null, "VAT10", 8)).toBe(10);
+    expect(thueSuatVat(null, "VAT8", "10")).toBe(8);
+    expect(thueSuatVat(10, "VAT8", 8), "mức kế toán chọn riêng").toBe(10);
+    expect(thueSuatVat(null, "VAT", "8.5"), "hàng cũ").toBe(8.5);
+    expect(thueSuatVat(null, "VAT", null)).toBe(8);
+    expect(tienCoThue(1_000_000, "VAT10", 10)).toBe(1_100_000);
+    expect(nhanThue("VAT10", 10)).toBe("VAT 10%");
   });
 
   it("nhãn thuế nói đúng loại và đúng %", () => {

@@ -24,7 +24,7 @@ import { audit } from "../audit.js";
 import { emitChange } from "../sse.js";
 import { notify } from "../notifications.js";
 import { tongPhaiTra, trangThaiLan } from "../lan-chi.js";
-import { thueSuatVat } from "../thue-chi.js";
+import { loaiChungTu, thueSuatVat } from "../thue-chi.js";
 import { decodeDataUrl, sniffImage, sha256, MAX_PROOF_BYTES } from "../paymentProof.js";
 import { PAYMENT_PROOF_DATA_URL_RE } from "../validators.js";
 import { bangNoiBoTheoSheet, bangHnTheoBaoGia } from "../bangNoiBoSql.js";
@@ -453,7 +453,7 @@ async function moKhoanDeGhi(tx: TxClient, p: { quoteId: number; side: PhiaKhoanC
   }
   const tien = hang ? chupHang(hang, coNgay, side, coCa).amount : null;
   /** Tổng phải trả (gồm VAT nếu chứng từ VAT) — mẫu số của "đã chi / tổng". */
-  const phaiTraTheo = (vatRieng: number | null | undefined) => (tien == null ? null : tongPhaiTra(tien, hang!.it.chungTu, thueSuatVat(vatRieng, q.vatPercent)));
+  const phaiTraTheo = (vatRieng: number | null | undefined) => (tien == null ? null : tongPhaiTra(tien, hang!.it.chungTu, thueSuatVat(vatRieng, hang!.it.chungTu, q.vatPercent)));
   return { hang, duDieuKien, coNgay, coCa, e, nguonTruoc, tien, phaiTra: phaiTraTheo(e.vatPercent), phaiTraTheo, vatBaoGia: q.vatPercent };
 }
 
@@ -491,7 +491,7 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
     const data: Prisma.InputInvoiceEntryUpdateInput = {};
     // MỨC VAT của khoản đổi → tổng phải trả đổi, nên tính trước khi suy "Đã chi". Lệnh đã duyệt giữ nguyên: dấu gắn với số tiền.
     if (b.vatPercent !== undefined) {
-      if (hang?.it.chungTu !== "VAT") throw loiCoMa(409, "khong-phai-vat", "Chỉ chọn mức VAT cho khoản có chứng từ VAT.");
+      if (loaiChungTu(hang?.it.chungTu) !== "VAT") throw loiCoMa(409, "khong-phai-vat", "Chỉ chọn mức VAT cho khoản có chứng từ VAT.");
       data.vatPercent = b.vatPercent;
     }
     const phaiTra = phaiTraTheo(b.vatPercent === undefined ? e.vatPercent : b.vatPercent);
@@ -604,7 +604,7 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
     let vatSau = e.currentVatProofId ?? null;
     if (vatMoi) {
       if (!hang) throw loiCoMa(409, "hang-khong-con", "Dòng này không còn trong báo giá — không đưa hóa đơn VAT mới được nữa.");
-      if (hang.it.chungTu !== "VAT") throw loiCoMa(409, "khong-phai-vat", "Chứng từ của dòng này không phải VAT — người soạn đổi chứng từ sang VAT ở màn soạn trước, rồi mới đưa hóa đơn VAT.");
+      if (loaiChungTu(hang.it.chungTu) !== "VAT") throw loiCoMa(409, "khong-phai-vat", "Chứng từ của dòng này không phải VAT — người soạn đổi chứng từ sang VAT ở màn soạn trước, rồi mới đưa hóa đơn VAT.");
       const soVat = await tx.inputInvoiceProof.count({ where: { entryId: e.id, loai: "vat" } });
       if (soVat >= TRAN_ANH_MOI_KHOAN) {
         throw loiCoMa(400, "qua-nhieu-anh", `Khoản này đã có ${soVat} hóa đơn VAT (kể cả bản cũ trong lịch sử) — tối đa ${TRAN_ANH_MOI_KHOAN}.`);

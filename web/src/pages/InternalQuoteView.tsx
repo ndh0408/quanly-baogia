@@ -11,7 +11,7 @@ import { useDaChiBaoGia } from "../lib/daChiHang";
 import type { DaChiHang } from "../lib/api";
 import { OThanhToan } from "../components/OThanhToan";
 import { XemChungTu, type LoaiChungTu } from "../components/XemChungTu";
-import { tienCoThue, nhanThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
+import { loaiChungTu, thueSuatVat, tienCoThue, nhanThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
 
 // Màn hình CHỈ XEM BẢNG NỘI BỘ (quyền quote:internal:view) — tài khoản "chi phí": thấy các bảng nội bộ của
 // 1 báo giá + trạng thái ĐÃ CHI từng hàng. KHÔNG lộ giá/khách/báo giá chính (server đã lược).
@@ -37,7 +37,7 @@ const rowTotal = (it: any, coNgay: boolean, coCa = false) => {
 // chi phí, mà chứng từ (VAT / HĐNS / TM) và lưu kho chính là thứ cần để đối chiếu. Máy chủ đã gửi đủ ba
 // trường (presentQuoteForInternal chỉ lược ảnh chứng từ) nên chỉ việc vẽ. CHỈ ĐỌC: sửa là việc của người
 // soạn trên lưới — quyền quote:internal:view không mở thêm đường ghi nào.
-const nhanChungTu = (v: unknown) => CHUNG_TU.find(([ma]) => ma === v)?.[1] ?? null;
+const nhanChungTu = (v: unknown, vat: number) => (loaiChungTu(v) === "VAT" ? nhanThue(v, vat) : CHUNG_TU.find(([ma]) => ma === v)?.[1] ?? null);
 const SO_COT = 5 + COT_NOI_BO.length;
 
 // `me` vẫn trong kiểu vì Shell truyền vào — màn chỉ đọc nên không còn quyền nào phải kiểm ở đây.
@@ -93,14 +93,14 @@ export function InternalQuoteView({ quoteId }: { quoteId: number; me: Me }) {
               <thead><tr><th scope="col">Hạng mục</th><th scope="col" className="num" style={{ width: 80 }}>SL</th><th scope="col" className="num" style={{ width: 120 }}>Đơn giá</th><th scope="col" className="num" style={{ width: 130 }}>Thành tiền</th>{COT_NOI_BO.map((nhan) => <th scope="col" key={nhan}>{nhan}</th>)}<th scope="col" style={{ width: 150 }}>Thanh toán</th></tr></thead>
               <tbody>
                 {rows.length === 0 ? <tr><td colSpan={SO_COT} className="muted" style={{ textAlign: "center", padding: 14 }}>(không có hàng)</td></tr>
-                  : rows.map((it: any, ri: number) => { const tt = daChiCua(it, !!s.hn); const vatHang = (s.hn ? daChi?.hn : daChi?.sheet)?.mucVat?.[String(it.rid ?? "")] ?? vat, coThue = tienCoThue(rowTotal(it, ngay, ca), it.chungTu, vatHang); return (
+                  : rows.map((it: any, ri: number) => { const tt = daChiCua(it, !!s.hn); const vatHang = thueSuatVat((s.hn ? daChi?.hn : daChi?.sheet)?.mucVat?.[String(it.rid ?? "")], it.chungTu, vat), coThue = tienCoThue(rowTotal(it, ngay, ca), it.chungTu, vatHang); return (
                     <tr key={it.rid || ri}>
                       <td>{it.name || dash}</td>
                       <td className="num">{M.fmtNumCell(it.quantity, !!it.quantityExact)}</td>
                       <td className="num">{M.fmtMoney(Number(it.unitPrice) || 0)}</td>
                       <td className="num">{M.fmtMoney(rowTotal(it, ngay, ca))}</td>
                       <td className="col-ns" style={{ whiteSpace: "pre-line", minWidth: 120 }}>{typeof it.ns === "string" && it.ns.trim() ? it.ns : dash}</td>
-                      <td className="col-chung-tu">{nhanChungTu(it.chungTu) ?? dash}</td>
+                      <td className="col-chung-tu">{nhanChungTu(it.chungTu, vatHang) ?? dash}</td>
                       <td className="num col-co-thue" title={nhanThue(it.chungTu, vatHang)}>{coThue == null ? dash : M.fmtMoney(coThue)}</td>
                       <td className="col-luu-kho">{it.luuKho ? <span role="img" aria-label="Có lưu kho" title="Có lưu kho">✓</span> : dash}</td>
                       <td className="col-pay">

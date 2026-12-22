@@ -47,16 +47,56 @@ describe("tổng tiền bảng nội bộ", () => {
     const soCot = thung.querySelectorAll("table.excel-table thead tr:last-child th").length;
     const phu = [...tr.children].reduce((n, td) => n + (td as HTMLTableCellElement).colSpan, 0);
     expect(phu).toBe(soCot);
-    const viTri = [...thung.querySelectorAll("table.excel-table thead tr:last-child th")].findIndex((th) => chu(th).startsWith("TT CÓ THUẾ"));
+    const viTri = [...thung.querySelectorAll("table.excel-table thead tr:last-child th")].findIndex((th) => chu(th).startsWith("TT SAU THUẾ"));
     let cot = 0; for (const td of tr.children) { if (td.classList.contains("col-co-thue")) break; cot += (td as HTMLTableCellElement).colSpan; }
     expect(cot, "ô tổng có thuế nằm đúng dưới cột của nó").toBe(viTri);
   });
 
-  it("cột TT CÓ THUẾ từng hàng theo VAT của báo giá; hàng chưa chọn chứng từ là —", () => {
+  it("cột TT SAU THUẾ từng hàng theo VAT của báo giá; hàng chưa chọn chứng từ là —", () => {
     dung([bangHcm("A")], 10);
     act(() => nutKhoi().click());
     const o = [...thung.querySelectorAll("table.excel-table tbody td.col-co-thue")].map(chu);
     expect(o).toEqual(["", "1.100.000", "1.000.000", "—"]);
+  });
+
+  // Chị Lan Anh 2026-12-22: "do luật năm nay đổi nên em thêm giùm chị VAT8% và VAT10%".
+  describe("chọn VAT 8% / VAT 10% ngay ở cột CHỨNG TỪ", () => {
+    const oChon = () => thung.querySelector('table.excel-table td.col-chung-tu select') as HTMLSelectElement;
+    const nhan = () => [...oChon().options].map((o) => o.textContent);
+    const tien = () => chu(thung.querySelector("table.excel-table tbody td.col-co-thue"));
+    const chonMuc = (v: string) => act(() => { oChon().value = v; oChon().dispatchEvent(new Event("change", { bubbles: true })); });
+    const mot = (o: Record<string, unknown>) => [{ category: "hcm", templateId: 1, name: "A", items: [hang({ rid: "r1", unitPrice: 1_000_000, ...o })] }] as unknown as ExtraTable[];
+    const ve = (t: ExtraTable[], vat: number, mucVat?: Record<string, number>) => act(() => {
+      goc.render(<ExtraTables sheet={{ id: 1, templateId: 1, extraTables: t }} templates={MAU} companyId={1} editable canApprove onMarkDirty={() => {}} vatPercent={vat}
+                              daChi={mucVat ? Object.assign(new Map(), { mucVat }) : undefined} />);
+    });
+
+    it("chọn mức nào ghi mã đó, TT SAU THUẾ và dòng tổng đổi theo; mức của hàng không phụ thuộc VAT báo giá", () => {
+      const t = mot({ chungTu: null }); ve(t, 8); act(() => nutKhoi().click());
+      expect(nhan()).toEqual(["—", "VAT 8%", "VAT 10%", "HĐNS", "TM"]);
+      expect(tien()).toBe("—");
+      for (const [ma, so] of [["VAT10", "1.100.000"], ["VAT8", "1.080.000"]]) {
+        chonMuc(ma); ve(t, 0);
+        expect((t[0].items[0] as unknown as Record<string, unknown>).chungTu).toBe(ma);
+        expect([oChon().value, tien()], ma).toEqual([ma, so]);
+        expect(chu(thung.querySelector("tfoot .col-co-thue")), ma).toBe(so);
+      }
+    });
+
+    it("hàng cũ mang mã VAT: hiện đúng mức đang áp theo báo giá, kể cả mức lạ; mở ra xem không sửa dữ liệu", () => {
+      const t = mot({ chungTu: "VAT" }); ve(t, 10); act(() => nutKhoi().click());
+      expect([oChon().value, tien()]).toEqual(["VAT10", "1.100.000"]);
+      ve(t, 5);
+      expect([oChon().selectedOptions[0].textContent, tien()]).toEqual(["VAT 5%", "1.050.000"]);
+      expect((t[0].items[0] as unknown as Record<string, unknown>).chungTu).toBe("VAT");
+    });
+
+    it("kế toán đã chọn mức riêng: ô hiện mức đó, khoá mức kia, vẫn đổi được sang loại khác", () => {
+      const t = mot({ chungTu: "VAT8" }); ve(t, 8, { r1: 10 }); act(() => nutKhoi().click());
+      expect([oChon().value, tien()]).toEqual(["VAT10", "1.100.000"]);
+      expect([...oChon().options].filter((o) => o.disabled).map((o) => o.textContent)).toEqual(["VAT 8%"]);
+      expect(oChon().title).toMatch(/Kế toán đã chọn VAT 10%/);
+    });
   });
 
   it("tiêu đề khối luôn ghi CP đã duyệt — cả lúc đóng lẫn lúc mở", () => {

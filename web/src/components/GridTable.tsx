@@ -4,7 +4,7 @@ import { toast, useEscClose, confirmModal } from "../lib/ui";
 import * as M from "../lib/quoteMath";
 import { evalFormula, type FormulaRefs } from "../lib/formula";
 import { type ItemK, nextK, autoGrow, chuaDoCao, caretIndexAtPoint, dangGoIME, CHUNG_TU, COT_NOI_BO } from "../lib/gridShared";
-import { tienCoThue, nhanThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
+import { loaiChungTu, MUC_VAT, thueSuatVat, tienCoThue, nhanThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
 import { parseClipboardTSV, cellsToTSV, cellsToHTML, parseLooseNumber, parseLooseDecimal, suyQuyUocSo, parseTheoQuyUoc, khopQuyUoc, giaTriGocTuHtml, quyUocTheoGiaTriGoc, soMoHoNghin, khopCotThanhTien, laPhanTram, chuKhongRaSo, coBoiSo, type QuyUocSo, reconstructExportRows, looksLikeExportPaste, isHeaderRow, headerToRoles, retargetPastedFormulas, shiftFormulaRefs, adjustRefsForRowEdit } from "../lib/clipboard";
 import { loadCatalog, searchEntries, dimLabel, fillItemFromEntry, type VenueEntry } from "../lib/venueCatalog";
 import { VenuePicker } from "./VenuePicker";
@@ -62,9 +62,9 @@ export type GridTableProps = {
   daChi?: DaChiTheoRid | null;
   /** Ba cột CHỈ của bảng nội bộ (Chi phí HCM · Phí khách hàng · Hà Nội) — người dùng yêu cầu 2026-09-25:
    *  NS (chữ tự do như ô ghi chú) · CHỨNG TỪ (VAT / HĐNS / TM) · LƯU KHO (tích chọn). Lưới chính không bật.
-   *  Kèm cột CHỈ ĐỌC "TT CÓ THUẾ" ngay sau CHỨNG TỪ — thuế suy từ loại chứng từ (shared/thue-chi). */
+   *  Kèm cột CHỈ ĐỌC "TT SAU THUẾ" ngay sau CHỨNG TỪ — thuế suy từ loại chứng từ (shared/thue-chi). */
   cotNoiBo?: boolean;
-  /** % VAT của báo giá — chỉ dùng cho cột "TT CÓ THUẾ" của hàng chứng từ VAT. Vắng = VAT_MAC_DINH. */
+  /** % VAT của báo giá — chỉ dùng cho cột "TT SAU THUẾ" của hàng chứng từ VAT. Vắng = VAT_MAC_DINH. */
   vatPercent?: number;
   /** Dòng TỔNG TIỀN cuối bảng (Chi phí HCM / Phí khách hàng): cộng MỌI hàng, kể cả hàng chưa duyệt. */
   dongTong?: { tong: number; coThue: number };
@@ -2694,7 +2694,7 @@ function GridTableInner(props: GridTableProps) {
       { ideal: 140, floor: 96 },                                 // THÀNH TIỀN
       { ideal: 150, floor: 96 },                                 // GHI CHÚ
       ...(internalNote ? [{ ideal: 150, floor: 96 }] : []),      // GHI CHÚ NỘI BỘ
-      ...(cotNoiBo ? [{ ideal: 130, floor: 90 }, { ideal: 100, floor: 84 }, { ideal: 130, floor: 92 }, { ideal: 90, floor: 72 }] : []),   // NS · CHỨNG TỪ · TT CÓ THUẾ · LƯU KHO
+      ...(cotNoiBo ? [{ ideal: 130, floor: 90 }, { ideal: 112, floor: 102 }, { ideal: 130, floor: 92 }, { ideal: 90, floor: 72 }] : []),   // NS · CHỨNG TỪ · TT SAU THUẾ · LƯU KHO ("VAT 10%" + mũi tên ô chọn cần ~100px)
       ...(showImages ? [{ ideal: 150, floor: 110 }] : []),       // HÌNH ẢNH — thumbnail 44px + nút
       ...(approveCol ? [{ ideal: 120, floor: 92 }] : []),        // DUYỆT
       ...(payCol ? [{ ideal: 140, floor: 104 }] : []),           // THANH TOÁN
@@ -2812,7 +2812,7 @@ function GridTableInner(props: GridTableProps) {
   const chuKy = (i: number, them: string) => {
     const it = items[i] as Record<string, unknown>;
     return [cauHinhSig, i, them, it.kind, it.label, it.name, it.detail, it.unit, it.quantity, it.quantityExact, it.days, it.shifts, it.unitPrice,
-      it.notes, it.internalNote, it.ns, it.luuKho, it.chungTu, it.approved, it.approvedAt, it.trangThaiDuyet, it.lyDoTra, khoaI(i), payCol ? JSON.stringify(daChiCua(i)) : "", vatCua(i),
+      it.notes, it.internalNote, it.ns, it.luuKho, it.chungTu, it.approved, it.approvedAt, it.trangThaiDuyet, it.lyDoTra, khoaI(i), payCol ? JSON.stringify(daChiCua(i)) : "", vatCua(i), vatRiengCua(i),
       JSON.stringify(it.formulas || null), JSON.stringify(it._fxWarn || null), JSON.stringify(it._fxLoi || null),
       ((it.images as string[] | undefined) || []).map((x) => x.length).join(",")].join("\u0001");
   };
@@ -2948,8 +2948,10 @@ function GridTableInner(props: GridTableProps) {
     const cur = (items[i].images || []) as string[];
     ghiSua(); (items[i] as Record<string, unknown>).images = cur.filter((_, idx) => idx !== k); onChange(); setImgVer((v) => v + 1);
   };
-  /** % VAT của hàng: mức kế toán chọn ở trang Hóa đơn đầu vào, chưa chọn thì theo báo giá. */
-  function vatCua(i: number): number { return daChi?.mucVat?.[String((items[i] as Record<string, unknown>).rid ?? "")] ?? vatPercent; }
+  /** Mức VAT kế toán chọn riêng cho hàng ở hộp Khoản chi (undefined: chưa chọn). */
+  function vatRiengCua(i: number): number | undefined { return daChi?.mucVat?.[String((items[i] as Record<string, unknown>).rid ?? "")]; }
+  /** % VAT đang áp cho hàng: kế toán chọn riêng → mức ở cột CHỨNG TỪ → VAT của báo giá. */
+  function vatCua(i: number): number { return thueSuatVat(vatRiengCua(i), (items[i] as Record<string, unknown>).chungTu, vatPercent); }
   // ── Cột THANH TOÁN — CHỈ XEM (xem prop `payCol`/`daChi`). ──
   const daChiCua = (i: number): DaChiHang | null => {
     const it = items[i] as Record<string, unknown> | undefined;
@@ -3009,11 +3011,28 @@ function GridTableInner(props: GridTableProps) {
     document.addEventListener("mousedown", onDown, true);
   }, []);
 
-  /** Ô "TT CÓ THUẾ" — chỉ đọc, KHÔNG có địa chỉ ô (không vào sơ đồ công thức nên không dịch chữ cột nào). */
+  /** Ô "TT SAU THUẾ" — chỉ đọc, KHÔNG có địa chỉ ô (không vào sơ đồ công thức nên không dịch chữ cột nào). */
   const oCoThue = (i: number) => {
     const ct = (items[i] as Record<string, unknown>).chungTu, vat = vatCua(i);
     const v = tienCoThue(M.lineAmount(items[i], usesDays, usesShifts), ct, vat);
     return <td className="col-co-thue" title={nhanThue(ct, vat)}>{v == null ? "—" : M.fmtNumCell(v)}</td>;
+  };
+
+  /** Ô CHỨNG TỪ: chọn thẳng VAT 8% / VAT 10% (chị Lan Anh 2026-12-22). Ô luôn hiện mức ĐANG ÁP — đúng số ở TT SAU THUẾ bên
+   *  cạnh: hàng cũ mang mã "VAT" hiện theo VAT của báo giá; kế toán đã chọn mức riêng thì hiện mức đó và khoá mức kia (chọn ở
+   *  đây không đổi được số phải trả, để chọn thì ô tự nhảy ngược lại). */
+  const oChungTu = (i: number) => {
+    const ma = (items[i] as Record<string, unknown>).chungTu, rieng = vatRiengCua(i);
+    const laVat = loaiChungTu(ma) === "VAT", muc = vatCua(i), mucLa = laVat && !(MUC_VAT as readonly number[]).includes(muc);
+    return (
+      <select name="chungTu" value={laVat ? (mucLa ? "VAT" : `VAT${muc}`) : String(ma || "")} disabled={!suaNoiBo(i)} data-xl="chung-tu" data-oc="chungTu" onChange={xuLyO} aria-label="Chứng từ"
+              title={laVat && rieng != null ? `Kế toán đã chọn VAT ${rieng}% ở trang Hóa đơn đầu vào` : undefined}>
+        <option value="">—</option>
+        {mucLa && <option value="VAT">VAT {muc}%</option>}
+        {MUC_VAT.map((v) => <option key={v} value={`VAT${v}`} disabled={rieng != null && rieng !== v}>VAT {v}%</option>)}
+        {CHUNG_TU.filter(([v]) => v !== "VAT").map(([v, nhan]) => <option key={v} value={v}>{nhan}</option>)}
+      </select>
+    );
   };
 
   const dataCells = (i: number) => (
@@ -3029,12 +3048,7 @@ function GridTableInner(props: GridTableProps) {
       {internalNote && <td className="col-internal-note">{taInput(i, "internalNote", "(không xuất Excel)")}</td>}
       {cotNoiBo && <>
         <td className="col-ns">{taInput(i, "ns")}</td>
-        <td className="col-chung-tu">
-          <select name="chungTu" value={String((items[i] as Record<string, unknown>).chungTu || "")} disabled={!suaNoiBo(i)} data-xl="chung-tu" data-oc="chungTu" onChange={xuLyO} aria-label="Chứng từ">
-            <option value="">—</option>
-            {CHUNG_TU.map(([v, nhan]) => <option key={v} value={v}>{nhan}</option>)}
-          </select>
-        </td>
+        <td className="col-chung-tu">{oChungTu(i)}</td>
         {oCoThue(i)}
         <td className="col-luu-kho"><input name="luuKho" type="checkbox" checked={!!(items[i] as Record<string, unknown>).luuKho} disabled={!suaNoiBo(i)} data-xl="luu-kho" data-oc="luuKho" onChange={xuLyO} aria-label="Lưu kho" /></td>
       </>}
@@ -3183,7 +3197,7 @@ function GridTableInner(props: GridTableProps) {
                 <td className="col-amount">{M.fmtMoney(dongTong.tong)}</td>
                 <td className="col-notes" />
                 {internalNote && <td className="col-internal-note" />}
-                {cotNoiBo && <><td className="col-ns" /><td className="col-chung-tu" /><td className="col-co-thue" title="Cộng các hàng đã chọn chứng từ (có thuế) và hàng chưa chọn (chưa có thuế)">{M.fmtMoney(dongTong.coThue)}</td><td className="col-luu-kho" /></>}
+                {cotNoiBo && <><td className="col-ns" /><td className="col-chung-tu" /><td className="col-co-thue" title="Cộng các hàng đã chọn chứng từ (sau thuế) và hàng chưa chọn (chưa có thuế)">{M.fmtMoney(dongTong.coThue)}</td><td className="col-luu-kho" /></>}
                 {showImages && <td className="col-images" />}
                 {approveCol && <td className="col-approve" />}
                 {payCol && <td className="col-pay" />}
