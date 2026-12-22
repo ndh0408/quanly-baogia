@@ -83,7 +83,10 @@ if (dinhDau.length) {
 // 2026-11-25: 900.000 → 940.000 (chủ repo đồng ý nâng). Đo được 906.530 byte sau khi ráp mẫu CINETOUR + cột Số Ca, mã
 // dự án cấp lúc khách chốt (nhãn NHÁP), hệ số nhóm nhận SL < 1 + cộng tổng nhóm chính xác; trần = số đo + ~3%, làm tròn
 // lên bội 10.000. Bản dev đo cùng ngày (cùng cây, bỏ chốt NODE_ENV) là 1.317.271 byte — trần vẫn dưới xa.
-const TRAN = 940_000;
+// 2026-12-22: 940.000 → 990.000 (chủ repo đồng ý nâng). Đo được 956.542 byte (nén gzip 289.545; production trước đó 912.919 /
+// 275.785) sau đợt việc kế toán: trang Duyệt chi, chi nhiều lần, VAT từng khoản, cột tiền có thuế, bộ lọc ô tích. Đo theo
+// từng module: chỉ mã app + React + TanStack Query, không có thư viện thừa. Trần = số đo + ~3%, làm tròn lên bội 10.000.
+const TRAN = 990_000;
 if (tong > TRAN) xau(`tổng ${tong.toLocaleString("vi-VN")} byte > trần ${TRAN.toLocaleString("vi-VN")} byte`);
 else ok(`tổng dưới trần ${TRAN.toLocaleString("vi-VN")} byte`);
 
