@@ -41,6 +41,17 @@ export type Project = {
   accountName: string; company: string; sheetName: string;
 };
 
+// Một dòng của bảng chi tiết nghiệm thu trong BBNT — `unit` là "Ca" hoặc "Ngày".
+export type HangNghiemThu = { name: string; unit: string; quantity: number; unitPrice: number };
+// Hàng chứng từ HĐNS trong báo giá chưa lập đủ hồ sơ nhân sự (máy chủ: src/hdnsCho.ts HangHdns).
+export type HangHdns = {
+  key: string; quoteId: number; side: "sheet" | "hn"; rid: string | null; daChot: boolean;
+  projectCode: string; projectName: string; accountName: string; company: string; sheetName: string; executionDate: string | null;
+  name: string; detail: string | null; unit: string | null; ns: string | null;
+  quantity: number; unitPrice: number; days: number | null; shifts: number | null; amount: number;
+  daDuyet: boolean; soHoSo: number; conLai: number;
+};
+
 // Khách hàng (đang port admin sang React — increment 1).
 export type Customer = { id: number; code: string; name: string; phone?: string | null; email?: string | null; debtDays?: number | null; [k: string]: unknown };
 export type CustomerListResult = { data: Customer[]; meta: { total: number; page: number; size: number; pageCount: number } };
@@ -167,6 +178,7 @@ export type KhoanChiDto = {
   tienDoi: boolean;
   /** Các lần chi + tổng ĐÃ chi (vắng: máy chủ cũ). Rỗng mà `paid` = khoản chi từ trước khi có lệnh chi. */
   paymentParts?: LanChi[]; daChiLan?: number;
+  vatPercent?: number;                 // % VAT đang áp: mức kế toán chọn, chưa chọn thì theo báo giá
   invoiceDate: string | null;          // 'YYYY-MM-DD' — ngày thuần, không múi giờ (chỉ còn đọc: ngày hóa đơn đã ghi trước 2026-12-22)
   accountingNote: string | null;
   keToanCapNhatLuc: string | null; keToanCapNhatBoi: string | null;
@@ -184,7 +196,7 @@ export type DaChiHang = {
   /** Người đang xem MỞ ĐƯỢC 📎 / 🧾 của hàng này (admin, chủ, thành viên được giao vùng đó, kế toán). Vắng = không. */
   xemChungTu?: boolean;
 };
-export type DaChiBaoGiaResp = { quoteId: number; sheet: DaChiHang[]; hn: DaChiHang[]; vatChuaChi?: { sheet: DaChiHang[]; hn: DaChiHang[] } };
+export type DaChiBaoGiaResp = { quoteId: number; sheet: DaChiHang[]; hn: DaChiHang[]; vatChuaChi?: { sheet: DaChiHang[]; hn: DaChiHang[] }; mucVat?: { sheet: Record<string, number>; hn: Record<string, number> } };
 /** Chứng từ HIỆN TẠI của một hàng, xem từ bảng nội bộ (GET /quotes/:id/khoan-chi/:side/:rid/anh). */
 export type ChungTuNoiBo = {
   dataUrl: string; mime: string | null; loai: "chi" | "vat"; uploadedAt: string | null; uploadedByName: string | null;
@@ -196,7 +208,6 @@ export type InputInvoiceRow = Omit<KhoanChiDto, "key" | "rid" | "quoteId" | "sid
   key: string;
   quoteId: number; quoteCode: string; title: string; status: string;
   projectYear?: number | null;   // năm dự án (năm chốt, chưa chốt thì năm ngày báo giá) — bộ chọn năm
-  vatPercent?: number;           // % VAT của báo giá — tính "thành tiền có thuế" và tổng phải trả
   customerCode: string | null; customerName: string | null; companyName: string | null; createdByName: string | null;
   sheetId: number | null; sheetName: string | null; sheetCode: string | null;   // null ở hàng Hà Nội (bảng HN thuộc cả báo giá)
   side: PhiaKhoanChi;
@@ -222,6 +233,8 @@ export type ThanKhoanChi = {
   vatProof?: string | null;
   /** CẢ danh sách lần chi sau khi sửa. */
   paymentParts?: LanChiGui[];
+  /** Mức VAT của hóa đơn nhà cung cấp (chỉ hàng chứng từ VAT). */
+  vatPercent?: 8 | 10;
   accountingNote?: string | null;
 };
 
@@ -598,6 +611,7 @@ export const api = {
   setAccountingNote: (id: number, value: string | null) => req<Personnel>(`/personnel/${id}/accounting-note`, { method: "POST", body: JSON.stringify({ value }) }),
   setPersonnelNote: (id: number, value: string | null) => req<Personnel>(`/personnel/${id}/note`, { method: "POST", body: JSON.stringify({ value }) }),
   getPaymentProof: (id: number) => req<{ paymentProof: string }>(`/personnel/${id}/payment-proof`),
+  hdnsCho: () => req<{ data: HangHdns[]; truncated: boolean }>("/personnel/hdns-cho"),
   // Danh bạ nhân sự
   listEmployees: (q = "", page = 1, size = 50, sort = "fullName", order: "asc" | "desc" = "asc") =>
     req<EmployeeListResult>(`/employees?${new URLSearchParams({ q, page: String(page), size: String(size), sort, order })}`),
@@ -705,7 +719,7 @@ export const api = {
   ghiKhoanChi: (quoteId: number, side: PhiaKhoanChi, rid: string, body: ThanKhoanChi) =>
     req<{ row: KhoanChiDto }>(`/quotes/input-invoices/${quoteId}/${side}/${encodeURIComponent(rid)}`, { method: "PUT", body: JSON.stringify(body) }),
   // Người duyệt thanh toán (invoice:input:approve) đồng ý / không / rút lại, nhiều lệnh một lượt; lệnh hỏng trả ở `loi`.
-  duyetChi: (body: { quyet: QuyetDinhChi; lyDo?: string | null; khoan: LenhDuyet[] }) =>
+  duyetChi: (body: { quyet: QuyetDinhChi; lyDo?: string | null; choVuot?: boolean; khoan: LenhDuyet[] }) =>
     req<{ ok: KhoanChiDto[]; loi: { key: string; lanId: string; message: string }[] }>("/quotes/input-invoices/duyet-chi", { method: "PUT", body: JSON.stringify(body) }),
   // Ảnh ủy nhiệm chi / hóa đơn VAT theo yêu cầu (invoice:input:pay). `proofId` mở một tệp cũ đã rút vào lịch sử; vắng thì
   // bản HIỆN TẠI của `loai`.

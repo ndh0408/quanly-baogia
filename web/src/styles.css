@@ -2594,7 +2594,7 @@ button.qn-text:hover {
 }
 
 /* Hóa đơn ĐẦU VÀO — các hàng bảng nội bộ đã duyệt + cột "Kế toán" (dùng chung bộ lọc .inv-* ở trên).
-   13 CỘT (2026-12-22 thêm Tên chương trình · Có thuế · Duyệt TT): loại bảng vào dòng phụ của Hạng mục, Lưu kho vào dòng phụ
+   13 CỘT (2026-12-22 thêm Tên dự án · Có thuế · Duyệt TT): loại bảng vào dòng phụ của Hạng mục, Lưu kho vào dòng phụ
    của Chứng từ. Laptop cuộn ngang trong .list-wrap; cột "Kế toán" DÍNH PHẢI nên việc phải làm luôn thấy.
    KHÔNG gắn .inv-table (kéo theo 5 cột khoá 772px). */
 .list-wrap > .list-table.inv-in-table {
@@ -2642,7 +2642,7 @@ button.qn-text:hover {
   margin: -6px 0 10px;
   font-size: 13px;
 }
-/* Tên chương trình: hai dòng, đủ chữ ở title. */
+/* Tên dự án: hai dòng, đủ chữ ở title. */
 .inv-in-ten {
   min-width: 130px;
   max-width: 200px;
@@ -5217,6 +5217,22 @@ button.qn-text:hover {
   font-size: 11px;
 }
 
+/* Ô NHẬP TRONG HỘP THOẠI: public/style.css (ĐÓNG BĂNG) tô bằng --surface-2 — ở nền sáng gần trùng màu ô BỊ KHOÁ, nên ô sửa
+   được trông như không sửa được; <textarea> lại không nằm trong luật đó nên trắng một mình. Ô ngày / ô chọn cũng cao hơn ô chữ
+   vài điểm, làm nhãn trong một hàng lệch nhau. Đặt lại một chỗ cho mọi hộp thoại. */
+.modal label :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+  background: var(--field-bg);
+}
+.modal label :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select) {
+  min-height: 40px;
+}
+.modal label textarea {
+  margin-top: 5px;
+}
+.modal label :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea):disabled {
+  background: var(--field-disabled);
+  color: var(--muted);
+}
 /* public/style.css (ĐÓNG BĂNG) đặt `.modal label input { display:block; width:100% }` cho ô nhập
    dạng form. Với CHECKBOX/RADIO thì sai: ô tick bị kéo rộng 100%, và khi label là inline-flex thì
    nó ăn hết chỗ khiến phần chữ bị bó (nhãn "Lấy luôn VAT 8% theo file" rơi 3 dòng, ô tick lệch).
@@ -6426,5 +6442,171 @@ button.qn-text:hover {
 @media (max-width: 520px) {
   .toolbar select.au-loc {
     max-width: none;
+  }
+}
+/* Chọn mức VAT của hóa đơn trong hộp Khoản chi (components/HopKhoanChi.tsx). */
+.inv-in-hop-thue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.chon-vat {
+  display: inline-flex;
+  gap: 14px;
+}
+/* BẢNG CHI TIẾT NGHIỆM THU trong hồ sơ nhân sự (components/BangNghiemThu.tsx). */
+.nt-trong {
+  margin: 0 0 8px;
+}
+.nt-ds {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nt-hang {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 84px 132px 116px auto;
+  gap: 8px;
+  align-items: end;
+}
+.nt-hang > label,
+.nt-tien {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.nt-hang > label > span,
+.nt-tien > span {
+  color: var(--soft);
+  font-weight: 500;
+}
+.nt-hang input,
+.nt-hang select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 14px;
+  background: var(--field-bg);
+  color: var(--text);
+}
+.nt-hang input:disabled,
+.nt-hang select:disabled {
+  background: var(--field-disabled);
+  color: var(--muted);
+}
+/* Cao bằng ô nhập đứng cạnh thì nhãn "Thành tiền" và nút Xóa mới thẳng hàng với các ô khác. */
+.nt-tien b {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 40px;
+  margin-top: 5px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.nt-xoa {
+  min-height: 40px;
+}
+.nt-tong {
+  margin: 10px 0;
+  text-align: right;
+}
+.nt-tong b {
+  margin-left: 8px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.nt-lech {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--warn);
+}
+/* HĐNS CHỜ LẬP HỒ SƠ ở trang Nhân sự (components/HdnsCho.tsx). */
+.hdns-khoi {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.hdns-khoi > summary {
+  cursor: pointer;
+}
+.hdns-giai {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.hdns-ds {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hdns-hang {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px 150px;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.hdns-tin,
+.hdns-tien,
+.hdns-viec {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.hdns-tin > b {
+  font-size: 14px;
+}
+.hdns-tien {
+  text-align: right;
+}
+.hdns-tien > b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.hdns-viec {
+  justify-items: end;
+  text-align: right;
+}
+.hdns-nguon {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: var(--neutral-bg);
+  font-size: 13px;
+}
+@media (max-width: 820px) {
+  .nt-hang {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .nt-ten {
+    grid-column: 1 / -1;
+  }
+  .hdns-hang {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hdns-tien,
+  .hdns-viec {
+    justify-items: start;
+    text-align: left;
+  }
+  .hdns-viec .btn {
+    min-height: 44px;
   }
 }

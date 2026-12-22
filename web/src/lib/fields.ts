@@ -44,7 +44,7 @@ export const FIELDS: Field[] = [
   // 2026-07-20 đổi nhãn "Tên hợp đồng" → "Nội dung hợp đồng": giá trị này đổ vào mục
   // "Công việc phải làm" của Hợp đồng dịch vụ tải ra (.docx) — key DB giữ nguyên.
   { key: "projectNameContract", label: "Nội dung hợp đồng", type: "text", group: "Hợp đồng", source: "input" },
-  { key: "laborContractNo", label: "Số HĐ LĐ", type: "text", group: "Hợp đồng", source: "input" },
+  { key: "laborContractNo", label: "Số HĐ LĐ", type: "text", group: "Hợp đồng", source: "input", ph: "Để trống: máy tự cấp số" },
   { key: "laborContractDate", label: "Ngày HĐ LĐ", type: "date", group: "Hợp đồng", source: "input" },
   { key: "salesContractNo", label: "Số HĐ bán", type: "text", group: "Hợp đồng", source: "ref-project" },
   { key: "salesContractDate", label: "Ngày HĐ bán", type: "date", group: "Hợp đồng", source: "ref-project" },

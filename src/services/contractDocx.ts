@@ -9,6 +9,7 @@ import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { httpError } from "../httpError.js";
+import { KHUON_SO_THANG, type CongTyChungTu } from "../soChungTu.js";
 
 const TEMPLATE = path.join(process.cwd(), "templates", "hd-dichvu-template.docx");
 
@@ -116,6 +117,66 @@ function cutSection(xml: string, startToken: string, endToken: string): string {
   return xml.slice(0, start) + xml.slice(end + "</w:p>".length);
 }
 
+// ===== ĐẦU CHỨNG TỪ theo CÔNG TY =====
+// Thông tin pháp lý của Gia Nguyễn vốn ghi cứng trong mẫu; nay nằm ở đây để hợp đồng đuôi -CLF không mang tên / mã số thuế của
+// Gia Nguyễn. KHÔNG lấy địa chỉ từ bảng Company: đó là địa chỉ giao dịch in trên báo giá, khác địa chỉ trong hợp đồng.
+const CHAM = "…………………...";
+type PhapLy = { hoa: string; ten: string; dieuKhoan: string; diaChi: string; mst: string; dt: string; daiDien: string; chucVu: string; ky: string };
+const PHAP_LY_GN: PhapLy = {
+  hoa: "CÔNG TY TNHH GIA NGUYỄN – A.P.T",
+  ten: "Công ty TNHH Gia Nguyễn – A.P.T",
+  dieuKhoan: "Công ty TNHH GIA NGUYỄN – A.P.T",
+  diaChi: "Số 412 Đường Lê Quang Định, Phường Bình Lợi Trung, Thành phố Hồ Chí Minh, Việt Nam",
+  mst: "0302887853", dt: "028.5411.0875",
+  daiDien: "Ông TRƯƠNG MINH LÂM", chucVu: "Phó Giám đốc", ky: "TRƯƠNG MINH LÂM",
+};
+/** Công ty khác Gia Nguyễn: chỉ điền TÊN, phần chưa biết để chấm cho người ký ghi tay — thà trống còn hơn sai pháp nhân. */
+function phapLyCua(cty: CongTyChungTu | null | undefined): PhapLy {
+  if (!cty || cty.tienTo === "GN") return PHAP_LY_GN;
+  return { hoa: cty.name.toLocaleUpperCase("vi"), ten: cty.name, dieuKhoan: cty.name, diaChi: CHAM, mst: CHAM, dt: CHAM, daiDien: CHAM, chucVu: CHAM, ky: "" };
+}
+const tokenCongTy = (c: PhapLy): Record<string, string> => ({
+  CTY_HOA: c.hoa, CTY: c.ten, CTY_DIEU_KHOAN: c.dieuKhoan, CTY_DIA_CHI: c.diaChi, CTY_MST: c.mst, CTY_DT: c.dt,
+  CTY_DAI_DIEN: c.daiDien, CTY_CHUC_VU: c.chucVu, CTY_KY: c.ky,
+});
+const dienToken = (xml: string, tokens: Record<string, string>) => {
+  for (const [k, v] of Object.entries(tokens)) xml = xml.split(`{{${k}}}`).join(escXml(v));
+  return xml;
+};
+const soTien = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });   // 31,500,000 — đúng kiểu mẫu gốc
+
+// ===== BẢNG CHI TIẾT NGHIỆM THU (trong BBNT, ngay sau "Chất lượng công việc") =====
+export type HangNghiemThu = { name: string; unit: string; quantity: number; unitPrice: number };
+export const tienNghiemThu = (h: Pick<HangNghiemThu, "quantity" | "unitPrice">) => Math.round((Number(h.quantity) || 0) * (Number(h.unitPrice) || 0));
+
+function bangNghiemThuXml(ds: HangNghiemThu[]): string {
+  const COT = [800, 3950, 1000, 1200, 1650, 1850];   // tổng 10450 — vừa lề của mẫu (12240 − 1151 − 618)
+  const o = (rong: number, noiDung: string, can: "left" | "center" | "right", dam = false, gop = 1) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${rong}" w:type="dxa"/>${gop > 1 ? `<w:gridSpan w:val="${gop}"/>` : ""}<w:vAlign w:val="center"/></w:tcPr>`
+    + `<w:p><w:pPr><w:spacing w:before="40" w:after="40"/><w:jc w:val="${can}"/></w:pPr>`
+    + `<w:r><w:rPr>${dam ? "<w:b/>" : ""}<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${escXml(noiDung)}</w:t></w:r></w:p></w:tc>`;
+  const hang = (cells: string, dau = false) => `<w:tr><w:trPr><w:cantSplit/>${dau ? "<w:tblHeader/>" : ""}</w:trPr>${cells}</w:tr>`;
+  const canh = (t: string) => `<w:${t} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="10450" w:type="dxa"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(canh).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>`
+    + `<w:tblGrid>${COT.map((c) => `<w:gridCol w:w="${c}"/>`).join("")}</w:tblGrid>`
+    + hang(["STT", "Nội dung công việc", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền"].map((t, i) => o(COT[i], t, "center", true)).join(""), true)
+    + ds.map((h, i) => hang(
+      o(COT[0], String(i + 1), "center") + o(COT[1], h.name, "left") + o(COT[2], h.unit, "center")
+      + o(COT[3], soTien(h.quantity), "center") + o(COT[4], soTien(h.unitPrice), "right") + o(COT[5], soTien(tienNghiemThu(h)), "right"))).join("")
+    + hang(o(COT[0] + COT[1] + COT[2] + COT[3] + COT[4], "Tổng cộng", "right", true, 5) + o(COT[5], soTien(ds.reduce((s, h) => s + tienNghiemThu(h), 0)), "right", true))
+    + "</w:tbl>";
+}
+
+/** Thay CẢ ĐOẠN chứa token bằng một khối XML (bảng không nằm trong <w:p> được). */
+function thayDoan(xml: string, token: string, khoi: string): string {
+  const i = xml.indexOf(token);
+  if (i < 0) return xml;
+  const start = paragraphStartBefore(xml, i);
+  const end = xml.indexOf("</w:p>", i);
+  if (start < 0 || end < 0) return xml;
+  return xml.slice(0, start) + khoi + xml.slice(end + "</w:p>".length);
+}
+
 type ContractRecord = {
   id: number;
   fullName: string;
@@ -130,9 +191,10 @@ type ContractRecord = {
   projectName: string | null;
   laborContractNo: string | null;
   paidAt: Date | null;
+  acceptanceItems?: HangNghiemThu[] | null;
 };
 
-export async function buildContractDocx(rec: ContractRecord): Promise<{ buffer: Buffer; fileName: string }> {
+export async function buildContractDocx(rec: ContractRecord, them: { congTy?: CongTyChungTu | null } = {}): Promise<{ buffer: Buffer; fileName: string }> {
   // Hợp đồng phải đủ dữ liệu tối thiểu — báo rõ thiếu gì để bổ sung trước khi tải.
   const missing: string[] = [];
   if (!rec.fullName?.trim()) missing.push("Họ & Tên");
@@ -146,11 +208,15 @@ export async function buildContractDocx(rec: ContractRecord): Promise<{ buffer: 
   const signDate = new Date(workStart.getTime() - 5 * 86400000);   // ngày ký = bắt đầu - 5 ngày
   const salary = Number(rec.salary);
   const soHd = rec.laborContractNo?.trim() || `${String(rec.id).padStart(2, "0")}/${signDate.getFullYear()}`;
-  const dots = "…………………...";
+  const dots = CHAM;
 
   const birth = rec.birthYear?.trim() || "";
   const tokens: Record<string, string> = {
+    ...tokenCongTy(phapLyCua(them.congTy)),
     SO_HD: soHd,
+    // Số theo khuôn mới đã mang mã công ty ("2026/12/001-GN") nên không nối đuôi cũ; số cũ in y như trước.
+    SO_HD_DUOI: KHUON_SO_THANG.test(soHd) ? "" : "/HĐDV- A.P.T",
+    LY_DO: `Thanh toán HĐDV số ${soHd}`,
     NGAY_KY: ngayChu(signDate),
     TEN_HOA: rec.fullName.trim().toLocaleUpperCase("vi"),
     // Hồ sơ hay chỉ nhập NĂM ("1993") → nhãn tự đổi "Ngày sinh"/"Năm sinh" cho khỏi ngang tai.
@@ -182,7 +248,10 @@ export async function buildContractDocx(rec: ContractRecord): Promise<{ buffer: 
     throw httpError(500, "Mẫu hợp đồng không khớp — không cắt được khối phiếu chi. Cần kiểm tra lại templates/hd-dichvu-template.docx.");
   }
 
-  for (const [k, v] of Object.entries(tokens)) xml = xml.split(`{{${k}}}`).join(escXml(v));
+  const nghiemThu = (rec.acceptanceItems ?? []).filter((h) => h.name?.trim() || tienNghiemThu(h) > 0);
+  // Điền token TRƯỚC, chèn bảng SAU: tên công việc người dùng gõ có chứa "{{…}}" thì không bị thay lần nữa.
+  xml = dienToken(xml, tokens);
+  xml = nghiemThu.length ? thayDoan(xml, "{{BBNT_BANG}}", bangNghiemThuXml(nghiemThu)) : dropParagraphWith(xml, "{{BBNT_BANG}}");
 
   zip.file("word/document.xml", xml);
   const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });

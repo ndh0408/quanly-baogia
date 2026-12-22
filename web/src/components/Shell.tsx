@@ -614,7 +614,7 @@ export function Shell({ me, onMe, onPreview }: { me: Me; onMe: (m: Me) => void; 
               : key === "projects" ? <ProjectsPage me={me} />
               : key === "invoices" ? <InvoicesPage me={me} />
               : key === "invoices-in" ? <InvoicesInPage me={me} />
-              : key === "duyet-chi" ? <DuyetChiPage />
+              : key === "duyet-chi" ? <DuyetChiPage me={me} />
               : key === "profile" ? <ProfilePage me={me} onMe={onMe} />
               : key === "notifications" ? <NotificationsPage onBadge={refreshBadge} />
               : key === "employees" ? <EmployeesPage me={me} query={query} onQuery={setQuery} />

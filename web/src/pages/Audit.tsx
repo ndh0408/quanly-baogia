@@ -108,7 +108,7 @@ const FIELD_LABEL: Record<string, string> = {
   poNumber: "Số PO", invoiceLink: "Link hóa đơn", docSentAt: "Gửi chứng từ", docReturnedAt: "Nhận lại chứng từ",
   hasProof: "Có ảnh chứng từ", salary: "Lương",
   // Ghi chú / phân quyền / báo giá
-  teamNote: "Team ghi chú", accountingNote: "Kế toán ghi chú", note: "Ghi chú",
+  teamNote: "Team ghi chú", accountingNote: "Kế toán ghi chú", vatPercent: "% VAT", note: "Ghi chú",
   permissions: "Quyền", title: "Tiêu đề", status: "Trạng thái", role: "Vai trò",
   // Khoản chi của hàng nội bộ — trang Hóa đơn đầu vào (quote.internal.pay / unpay / ke-toan / proof-view ghi
   // before/after theo các khoá này; `paidById` tự ẩn như mọi …ById, `accountingNote` dùng chung nhãn ở trên).

@@ -83,7 +83,7 @@ describe("luật thuần — lệnh chi từng lần", () => {
 
 describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy chủ", () => {
   let app, companyId, templateId, q, qNhap;
-  let admin, ketoan, duyet;
+  let admin, ketoan, duyet, haiQuyen;
   const phien = new Map();
   const dn = async (u) => {
     if (!phien.has(u.id)) {
@@ -114,7 +114,7 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
 
   beforeAll(async () => {
     app = (await import("../src/app.js")).createApp();
-    [admin, ketoan, duyet] = await Promise.all([user("admin", "admin"), user("ketoan", "accountant"), user("duyet", "accountant", [P.INVOICE_INPUT_APPROVE])]);
+    [haiQuyen, admin, ketoan, duyet] = await Promise.all([user("haiquyen", "accountant", [P.INVOICE_PAGE, P.INVOICE_INPUT_PAY, P.INVOICE_INPUT_APPROVE]), user("admin", "admin"), user("ketoan", "accountant"), user("duyet", "accountant", [P.INVOICE_INPUT_APPROVE])]);
     companyId = (await prisma.company.create({ data: { code: `${TAG}CO`, name: "Cty thử", address: "1 Thử", quotePrefix: `D${`${Date.now()}`.slice(-6)}` } })).id;
     templateId = (await prisma.quoteTemplate.create({ data: { companyId, name: "Mẫu thử", code: `${TAG}k`, filePath: "templates/GN_KhongNgay.xlsx" } })).id;
     const tao = (ten, status, items) => prisma.quote.create({ data: {
@@ -124,6 +124,7 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
     } });
     q = await tao("q", "converted", [
       hang("tm", "Thuê bàn ghế", "TM"), hang("vat", "Thuê xe", "VAT"), hang("sai", "In ấn", "TM"), hang("mot", "Nước uống", "TM", 300_000),
+      hang("vuot", "Vượt tổng", "TM"), hang("vat10", "Xe 10%", "VAT"), hang("tu", "Tự duyệt", "TM"), hang("trai", "Cờ trái nhau", "TM", 1_000_000), hang("khonglenh", "Chưa có lệnh", "TM"),
       hang("chua", "Chưa duyệt", "TM", 100, { approved: false }), hang("cu", "Đã chi từ trước", "TM", 700_000),
     ]);
     qNhap = await tao("nhap", "draft", [hang("n", "Nháp", "TM")]);
@@ -132,7 +133,7 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
 
   afterAll(async () => {
     const ids = (await prisma.quote.findMany({ where: { title: { startsWith: TAG } }, includeDeleted: true, select: { id: true } })).map((x) => x.id);
-    const userIds = [admin, ketoan, duyet].filter(Boolean).map((u) => u.id);
+    const userIds = [admin, ketoan, duyet, haiQuyen].filter(Boolean).map((u) => u.id);
     await prisma.inputInvoiceProof.deleteMany({ where: { entry: { quoteId: { in: ids } } } }).catch(() => {});
     await prisma.inputInvoiceEntry.deleteMany({ where: { quoteId: { in: ids } } }).catch(() => {});
     await prisma.auditEvent.deleteMany({ where: { OR: [{ actorId: { in: userIds } }, { resource: "quote", resourceId: { in: ids.map(String) } }] } }).catch(() => {});
@@ -238,6 +239,66 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
     trong(await ghi("sai", { paymentParts: [] }, duyet), 403);
     const ds = trong(await (await dn(duyet)).get("/api/quotes/input-invoices"));
     expect(ds.data.find((x) => x.quoteId === q.id && x.rid === "sai")).toMatchObject({ vatPercent: 8, title: `${TAG} q` });
+  });
+
+  it("duyệt VƯỢT tổng phải trả: từ chối cả lượt, không ghi gì; người duyệt xác nhận thì ghi", async () => {
+    trong(await ghi("vuot", { paymentParts: [{ amount: 7_000_000, method: "chuyen-khoan" }, { amount: 7_000_000, method: "chuyen-khoan" }] }));
+    const gui = async (them = {}) => { const e = await khoan("vuot"); return trong(await (await dn(duyet)).put("/api/quotes/input-invoices/duyet-chi").send({ quyet: "duyet", ...them, khoan: e.paymentParts.map((d) => ({ quoteId: q.id, side: "sheet", rid: "vuot", baseVersion: e.version, lanId: d.id, amount: d.amount })) })); };
+    const r = await gui();
+    expect(r.ok).toEqual([]);
+    expect(r.loi).toHaveLength(2);
+    expect(r.loi[0].message).toContain("14.000.000");
+    expect((await khoan("vuot")).paymentParts.map(trangThaiLan)).toEqual(["cho-duyet", "cho-duyet"]);
+    expect((await gui({ choVuot: true })).loi).toEqual([]);
+  });
+
+  it("KHÔNG TỰ DUYỆT lệnh mình lập, kể cả khi mình chỉ sửa số tiền; người khác duyệt được, admin được miễn", async () => {
+    trong(await ghi("tu", { paymentParts: [{ amount: 1_000_000, method: "tien-mat" }] }, haiQuyen));
+    const r = trong(await quyet("tu", "duyet", { u: haiQuyen }));
+    expect(r.ok).toEqual([]);
+    expect(r.loi[0].message).toContain("chính bạn lập");
+    trong(await quyet("tu", "tu-choi", { u: haiQuyen }));   // tự rút lệnh của mình thì được
+    let row = { paymentParts: (await khoan("tu")).paymentParts };
+    row = trong(await ghi("tu", { paymentParts: guiLai(row, [{ amount: 2_000_000 }]) })).row;   // kế toán đổi số → lệnh là của kế toán
+    expect(row.paymentParts[0].byName).toBe(`${TAG} ketoan`);
+    expect(trong(await quyet("tu", "duyet", { u: haiQuyen })).loi).toEqual([]);
+    trong(await ghi("tu", { paymentParts: [...guiLai({ paymentParts: (await khoan("tu")).paymentParts }), { amount: 1_000_000, method: "tien-mat" }] }, admin));
+    expect(trong(await quyet("tu", "duyet", { u: admin, lan: 1 })).loi).toEqual([]);
+  });
+
+  it("MỨC VAT 8% / 10%: chỉ hàng VAT; đổi mức là đổi số phải trả — đã đóng ở 8% thì mở lại, trả thêm mới đóng; báo giá thấy cùng mức", async () => {
+    expect(trong(await ghi("sai", { vatPercent: 10 }), 409).code).toBe("khong-phai-vat");
+    trong(await ghi("vat10", { vatPercent: 5 }), 400);
+    trong(await ghi("vat10", { vatPercent: 10 }, duyet), 403);
+    let { row } = trong(await ghi("vat10", { paymentParts: [{ amount: 10_800_000, method: "chuyen-khoan" }] }));
+    expect(row.vatPercent, "chưa chọn thì theo báo giá").toBe(8);
+    trong(await quyet("vat10", "duyet"));
+    row = trong(await ghi("vat10", { paymentParts: guiLai(row, [{ chi: true }]) })).row;
+    expect(row.paid).toBe(true);
+    row = trong(await ghi("vat10", { vatPercent: 10 })).row;
+    expect(row).toMatchObject({ vatPercent: 10, paid: false, daChiLan: 10_800_000 });
+    row = trong(await ghi("vat10", { paymentParts: [...guiLai(row), { amount: 200_000, method: "chuyen-khoan" }] })).row;
+    trong(await quyet("vat10", "duyet", { lan: 1 }));
+    row = trong(await ghi("vat10", { paymentParts: guiLai(row, { 1: { chi: true } }) })).row;
+    expect(row).toMatchObject({ paid: true, daChiLan: 11_000_000 });
+    const kt = await dn(ketoan);
+    expect(trong(await kt.get(`/api/quotes/${q.id}/khoan-chi`)).mucVat).toEqual({ sheet: { vat10: 10 }, hn: {} });
+    expect(trong(await kt.get("/api/quotes/input-invoices")).data.find((x) => x.quoteId === q.id && x.rid === "vat10").vatPercent).toBe(10);
+  });
+
+  it("gửi `paid: false` kèm lần thanh toán đủ tiền: cờ cả khoản không trái với các lần", async () => {
+    let { row } = trong(await ghi("trai", { paymentParts: [{ amount: 1_000_000, method: "tien-mat" }] }));
+    trong(await quyet("trai", "duyet"));
+    row = trong(await ghi("trai", { paid: false, paymentParts: guiLai(row, [{ chi: true }]) })).row;
+    expect(row).toMatchObject({ paid: true, daChiLan: 1_000_000 });
+  });
+
+  it("người CHỈ có quyền duyệt chi không nhận những khoản chưa có lệnh; kế toán vẫn nhận đủ", async () => {
+    const rid = async (u) => trong(await (await dn(u)).get("/api/quotes/input-invoices")).data.filter((x) => x.quoteId === q.id).map((x) => x.rid);
+    expect(await rid(ketoan)).toContain("khonglenh");
+    const cua = await rid(duyet);
+    expect(cua).toContain("vuot");
+    expect(cua).not.toContain("khonglenh");
   });
 
   it("quote:read:converted — kế toán đọc báo giá ĐÃ CHỐT; báo giá nháp, danh sách, lịch sử phiên bản, đường ghi vẫn 403", async () => {

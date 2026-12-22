@@ -22,6 +22,17 @@ const date = z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.da
 // CHỈ field NHẬP TAY (🟡) mới nằm trong shape → API bỏ qua mọi field công thức/tham chiếu nếu client gửi.
 // 🔵 Công thức (pit, taxableIncome) tính ở server. 🩷 Tham chiếu Dự án (salesContractNo/Date,
 // purchaseOrder, preTaxAmount, payment) lookup khi đọc — KHÔNG lưu, KHÔNG nhập.
+// CHI TIẾT NGHIỆM THU của Biên bản nghiệm thu: từng dòng tính theo CA hay theo NGÀY. Bảng trống = null (BBNT in như cũ).
+const hangNghiemThu = z.object({
+  name: z.string().trim().min(1, "Nhập nội dung công việc").max(300),
+  unit: z.string().trim().min(1, "Chọn Ca hoặc Ngày").max(30),
+  quantity: z.coerce.number().nonnegative().max(1_000_000),
+  unitPrice: z.coerce.number().nonnegative().max(1_000_000_000_000),
+});
+const nghiemThu = z.preprocess((v) => (v === "" || (Array.isArray(v) && !v.length) ? null : v), z.array(hangNghiemThu).max(50, "Tối đa 50 dòng nghiệm thu").nullable());
+// Hàng HĐNS trong báo giá sinh ra hồ sơ — CHỈ nhận lúc tạo; service kiểm phạm vi + hàng có thật.
+const nguonHdns = z.object({ quoteId: z.number().int().positive(), side: z.enum(["sheet", "hn"]), rid: z.string().min(1).max(80) });
+
 const personnelShape = {
   fullName: z.string().min(1, "Vui lòng nhập Họ & Tên").max(200),
   taxCode: str(40), birthYear: str(40), idCard: str(40), idIssueDate: date, idIssuePlace: str(200),
@@ -31,6 +42,7 @@ const personnelShape = {
   projectName: str(300), projectCode: str(80), teamNote: str(500), accountName: str(120), company: str(120),
   projectNameContract: str(300),
   laborContractNo: str(80), laborContractDate: date,
+  acceptanceItems: nghiemThu,
   // accountingNote (kế toán) / note (admin) / payment / confirmed KHÔNG nhập qua form chung — mỗi cái có
   // ENDPOINT RIÊNG gác đúng quyền (sửa-tại-chỗ). Form chỉ ghi field "hồ sơ" của Account sở hữu.
 };
@@ -42,7 +54,7 @@ const refineLogic = (v: Record<string, unknown>, ctx: z.RefinementCtx) => {
     ctx.addIssue({ code: "custom", path: ["idIssueDate"], message: "Ngày cấp không thể ở tương lai" });
 };
 // Tạo mới: BẮT BUỘC chọn Dự án (Mã dự án) — UI khoá nút Lưu khi chưa chọn; server chặn cứng để khỏi lách.
-const PersonnelCreate = z.object({ ...personnelShape, projectCode: z.string().min(1, "Vui lòng chọn dự án (bắt buộc)").max(80) }).superRefine(refineLogic);
+const PersonnelCreate = z.object({ ...personnelShape, projectCode: z.string().min(1, "Vui lòng chọn dự án (bắt buộc)").max(80), acceptanceItems: nghiemThu.optional(), source: nguonHdns.optional() }).superRefine(refineLogic);
 const PersonnelUpdate = z.object(personnelShape).partial().superRefine(refineLogic);
 
 const ListQuery = z.object({
@@ -77,6 +89,14 @@ router.get(
   requirePermission(P.PERSONNEL_CREATE),
   validate({ query: ProjectsQuery }),
   asyncHandler(async (req: Request, res: Response) => res.json(await svc.listProjects(req)))
+);
+
+// Hàng chứng từ HĐNS trong báo giá CHƯA lập đủ hồ sơ ("khi chọn HDNS sẽ nhảy thông tin qua trang Nhân sự"). Ai xem được
+// trang Nhân sự đều thấy (kế toán cần biết còn thiếu ai); Account chỉ thấy báo giá mình tạo, như ô chọn dự án ngay trên. PHẢI khai báo TRƯỚC "/:id".
+router.get(
+  "/hdns-cho",
+  requirePermission(P.PERSONNEL_READ_OWN),
+  asyncHandler(async (req: Request, res: Response) => res.json(await svc.listHdnsCho(req)))
 );
 
 router.post(

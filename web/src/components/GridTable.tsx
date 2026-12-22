@@ -2812,7 +2812,7 @@ function GridTableInner(props: GridTableProps) {
   const chuKy = (i: number, them: string) => {
     const it = items[i] as Record<string, unknown>;
     return [cauHinhSig, i, them, it.kind, it.label, it.name, it.detail, it.unit, it.quantity, it.quantityExact, it.days, it.shifts, it.unitPrice,
-      it.notes, it.internalNote, it.ns, it.luuKho, it.chungTu, it.approved, it.approvedAt, it.trangThaiDuyet, it.lyDoTra, khoaI(i), payCol ? JSON.stringify(daChiCua(i)) : "",
+      it.notes, it.internalNote, it.ns, it.luuKho, it.chungTu, it.approved, it.approvedAt, it.trangThaiDuyet, it.lyDoTra, khoaI(i), payCol ? JSON.stringify(daChiCua(i)) : "", vatCua(i),
       JSON.stringify(it.formulas || null), JSON.stringify(it._fxWarn || null), JSON.stringify(it._fxLoi || null),
       ((it.images as string[] | undefined) || []).map((x) => x.length).join(",")].join("\u0001");
   };
@@ -2948,6 +2948,8 @@ function GridTableInner(props: GridTableProps) {
     const cur = (items[i].images || []) as string[];
     ghiSua(); (items[i] as Record<string, unknown>).images = cur.filter((_, idx) => idx !== k); onChange(); setImgVer((v) => v + 1);
   };
+  /** % VAT của hàng: mức kế toán chọn ở trang Hóa đơn đầu vào, chưa chọn thì theo báo giá. */
+  function vatCua(i: number): number { return daChi?.mucVat?.[String((items[i] as Record<string, unknown>).rid ?? "")] ?? vatPercent; }
   // ── Cột THANH TOÁN — CHỈ XEM (xem prop `payCol`/`daChi`). ──
   const daChiCua = (i: number): DaChiHang | null => {
     const it = items[i] as Record<string, unknown> | undefined;
@@ -3009,9 +3011,9 @@ function GridTableInner(props: GridTableProps) {
 
   /** Ô "TT CÓ THUẾ" — chỉ đọc, KHÔNG có địa chỉ ô (không vào sơ đồ công thức nên không dịch chữ cột nào). */
   const oCoThue = (i: number) => {
-    const ct = (items[i] as Record<string, unknown>).chungTu;
-    const v = tienCoThue(M.lineAmount(items[i], usesDays, usesShifts), ct, vatPercent);
-    return <td className="col-co-thue" title={nhanThue(ct, vatPercent)}>{v == null ? "—" : M.fmtNumCell(v)}</td>;
+    const ct = (items[i] as Record<string, unknown>).chungTu, vat = vatCua(i);
+    const v = tienCoThue(M.lineAmount(items[i], usesDays, usesShifts), ct, vat);
+    return <td className="col-co-thue" title={nhanThue(ct, vat)}>{v == null ? "—" : M.fmtNumCell(v)}</td>;
   };
 
   const dataCells = (i: number) => (

@@ -264,6 +264,18 @@ model PersonnelRecord {
   paymentProofSha256     String? // đối chiếu toàn vẹn sau khi chuyển + chống lưu trùng
   paymentProofUploadedAt DateTime?
 
+  // CHI TIẾT NGHIỆM THU in trong Biên bản nghiệm thu (chị Lan Anh 2026-12-07: "thêm bảng chi tiết có chọn lựa theo ca/ngày
+  // trong phần BBNT") — chuỗi JSON [{ name, unit, quantity, unitPrice }]. Đơn giá × số lượng = LƯƠNG nên đi cùng nhóm mã hoá
+  // với `salary` (src/piiFields.ts); để bản rõ ở đây là mã hoá cột lương thành trang trí.
+  acceptanceItems    String?
+  acceptanceItemsEnc String?
+
+  // HÀNG BẢNG NỘI BỘ sinh ra hồ sơ (chọn chứng từ HĐNS trong báo giá → trang Nhân sự hiện "chờ lập hồ sơ"). KHÔNG FK: liên kết
+  // mềm để theo dõi, xoá báo giá không kéo theo hồ sơ. Định vị như InputInvoiceEntry (báo giá, phía, rid).
+  sourceQuoteId Int?
+  sourceSide    String?
+  sourceRid     String?
+
   searchText String @default("") // chuẩn-hóa bỏ dấu (fullName+projectName+projectCode+taxCode+phone+idCard) → tìm không dấu; GIN trgm index
 
   createdAt DateTime  @default(now())
@@ -276,6 +288,7 @@ model PersonnelRecord {
   @@index([deletedAt])
   @@index([idCardIdx]) // tra cứu BẰNG-ĐÚNG theo CCCD sau khi cột thô bị bỏ
   @@index([paymentProofKey]) // btree THƯỜNG do 20260811200000 tạo — phải khai ở đây, không thì migrate dev sinh DROP INDEX
+  @@index([sourceQuoteId])
 }
 
 // Danh bạ NHÂN VIÊN — kho thông tin cá nhân tái dùng. Khi tạo hồ sơ Nhân sự, chọn 1 người
@@ -719,6 +732,8 @@ model InputInvoiceEntry {
   // HÓA ĐƠN VAT hiện tại (chủ repo 2026-10-06: "nếu có VAT thì cho thêm ô bỏ VAT vào") — trỏ InputInvoiceProof.id có
   // loai = 'vat', KHÔNG FK (như currentProofId). ĐỘC LẬP với đã chi: đưa trước hay sau khi tích đều được, bỏ tích không rút.
   currentVatProofId Int?
+  // MỨC VAT của hóa đơn nhà cung cấp (8 | 10, kế toán chọn ở hộp Khoản chi — chủ repo 2026-12-22). NULL = theo % VAT của báo giá.
+  vatPercent     Int?
   // "Ngày hóa đơn" là NGÀY THUẦN: ghi nửa đêm UTC của đúng ngày đã nhập, đọc bằng toISOString().slice(0, 10).
   // Từ 2026-12-22 trang không nhập ô này nữa (thay bằng Ngày thanh toán dưới) — ngày đã ghi vẫn giữ và vẫn hiện.
   invoiceDate    DateTime? @db.Date
@@ -942,6 +957,18 @@ model QuoteCounter {
   value  Int    @default(0)
 
   @@unique([prefix, year])
+}
+
+// Bộ đếm số chứng từ THEO THÁNG (src/soChungTu.ts): kind = "hdns" (hợp đồng dịch vụ).
+model DocumentCounter {
+  id     Int    @id @default(autoincrement())
+  kind   String
+  prefix String
+  year   Int
+  month  Int
+  value  Int    @default(0)
+
+  @@unique([kind, prefix, year, month])
 }
 
 model CustomerCounter {

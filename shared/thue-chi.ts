@@ -10,6 +10,10 @@ export type LoaiChungTuChi = "VAT" | "HDNS" | "TM";
 
 /** % VAT khi báo giá không khai (cùng mặc định với cột Quote.vatPercent). */
 export const VAT_MAC_DINH = 8;
+/** Các mức VAT kế toán chọn được cho từng khoản (chủ repo 2026-12-22). */
+export const MUC_VAT = [8, 10] as const;
+/** % VAT đang áp cho một khoản: mức kế toán đã chọn → % của báo giá → mặc định. */
+export const thueSuatVat = (rieng: unknown, baoGia: unknown): number => Number(rieng ?? baoGia ?? VAT_MAC_DINH);
 
 /** Thuế TNCN của khoản HĐNS, tính từ số THỰC NHẬN (khấu trừ 10% trên số trước thuế → thực nhận / 9). */
 export const thueTncn = (thucNhan: number): number => Math.round(thucNhan / 9);

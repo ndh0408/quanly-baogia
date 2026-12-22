@@ -25,7 +25,7 @@
 import { extraTableSum, bangNoiBoCoNgay, bangNoiBoCoCa, type MauBangNoiBo } from "./quoteUtils.js";
 import { codeLabel, sheetCode, soMa } from "./quoteCode.js";
 import { namVN } from "./vnTime.js";
-import { VAT_MAC_DINH } from "../shared/thue-chi.js";
+import { thueSuatVat } from "../shared/thue-chi.js";
 import { daDuyetHangHn, dauDuyetHangHn } from "./hnDuyetHang.js";
 import {
   hangCuaPhia,
@@ -115,7 +115,7 @@ const namDuAn = (q: BaoGiaDauVao): number | null => {
 const thongTinBaoGia = (q: BaoGiaDauVao) => ({
   quoteId: q.id, quoteCode: codeLabel(q), title: tieuDe(q), status: String(q.status ?? ""),
   projectYear: namDuAn(q),
-  vatPercent: q.vatPercent == null ? VAT_MAC_DINH : Number(q.vatPercent),
+  vatPercent: thueSuatVat(null, q.vatPercent),   // mức kế toán chọn riêng cho khoản đè lên ở phanKeToan
   customerCode: chu(q.customer?.code), customerName: chu(q.customer?.name),
   companyName: chu(q.company?.shortName) ?? chu(q.company?.name), createdByName: chu(q.createdBy?.displayName),
 });
@@ -134,7 +134,7 @@ function dongTuAnhChup(p: {
   const side: PhiaKhoanChi = e.side === "hn" ? "hn" : "sheet";
   const chup = docAnhChup(e.rowSnapshot);
   const loai: LoaiBangDauVao = side === "hn" ? "hanoi" : chup?.category === "khach" ? "khach" : "hcm";
-  const dto = dtoKhoanChi({ quoteId: q.id, side, rid: e.rid, entry: e, anh: p.anh, tienHienTai: null, tenNguoi: p.tenNguoi });
+  const dto = dtoKhoanChi({ quoteId: q.id, side, rid: e.rid, entry: e, anh: p.anh, tienHienTai: null, vatBaoGia: q.vatPercent, tenNguoi: p.tenNguoi });
   const daXoa = p.trangThai === "bao-gia-da-xoa";
   return {
     ...thongTinBaoGia(q),
@@ -209,7 +209,7 @@ export function hangHoaDonDauVao(p: {
         if (!dong && !e && !coDauVetJsonCu(it)) return;
         const trung = !!rid && (demRid[side].get(rid) ?? 0) > 1;
         const amount = extraTableSum({ items: [it] }, coNgay, coCa);
-        const dto = dtoKhoanChi({ quoteId: q.id, side, rid: rid ?? "", entry: e, anh: anhCua(e), itJson: it, tienHienTai: amount, tenNguoi });
+        const dto = dtoKhoanChi({ quoteId: q.id, side, rid: rid ?? "", entry: e, anh: anhCua(e), itJson: it, tienHienTai: amount, vatBaoGia: q.vatPercent, tenNguoi });
         out.push({
           ...goc,
           ...phanKeToan(dto),

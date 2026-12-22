@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, isPreviewMode, type InputInvoiceRow, type LanChi, type QuyetDinhChi } from "../lib/api";
+import { api, ApiError, isPreviewMode, type InputInvoiceRow, type KhoanChiDto, type LanChi, type Me, type QuyetDinhChi } from "../lib/api";
 import { CHUNG_TU } from "../lib/gridShared";
 import { smartTextMatch } from "../lib/filterText";
 import { fmtDate, fmtMoney, Stat } from "../lib/format";
@@ -37,14 +37,38 @@ export function docLenh(rows: InputInvoiceRow[]): Lenh[] {
     .sort((a, b) => (a.tt === "cho-duyet" && b.tt === "cho-duyet" ? moc(a) - moc(b) : a.tt === "cho-duyet" ? -1 : b.tt === "cho-duyet" ? 1 : moc(b) - moc(a)));
 }
 
-function TheLenh({ l, chon, onChon, dangGhi, onQuyet }: { l: Lenh; chon: boolean; onChon: (v: boolean) => void; dangGhi: boolean; onQuyet: (l: Lenh[], q: QuyetDinhChi) => void }) {
+/** Số tiền vượt tổng phải trả nếu duyệt thêm các lệnh này — cộng cả lần đã chi và đã duyệt của cùng khoản. Thuần. */
+export function vuotKhiDuyet(ds: Lenh[]): { l: Lenh; vuot: number }[] {
+  const theoKhoan = new Map<string, Lenh[]>();
+  for (const l of ds) theoKhoan.set(l.r.key, [...(theoKhoan.get(l.r.key) ?? []), l]);
+  return [...theoKhoan.values()].flatMap((nhom) => {
+    const chon = new Set(nhom.map((l) => l.d.id));
+    const duoc = cacLan(nhom[0].r).reduce((s, x) => s + (x.chiLuc || x.duyetLuc || chon.has(x.id) ? x.amount : 0), 0);
+    const vuot = duoc - phaiTraCua(nhom[0].r);
+    return vuot > 0 ? [{ l: nhom[0], vuot }] : [];
+  });
+}
+/** Chia lượt ghi tối đa `tran` lệnh (máy chủ nhận 200), không xé lệnh của cùng một khoản ra hai lượt. Thuần. */
+export function chiaLuot(ds: Lenh[], tran = 200): Lenh[][] {
+  const theoKhoan = new Map<string, Lenh[]>();
+  for (const l of ds) theoKhoan.set(l.r.key, [...(theoKhoan.get(l.r.key) ?? []), l]);
+  const luot: Lenh[][] = [];
+  for (const nhom of theoKhoan.values()) {
+    const cuoi = luot.at(-1);
+    if (cuoi && cuoi.length + nhom.length <= tran) cuoi.push(...nhom); else luot.push([...nhom]);
+  }
+  return luot;
+}
+
+function TheLenh({ l, cuaToi, chon, onChon, dangGhi, onQuyet }: { l: Lenh; cuaToi: boolean; chon: boolean; onChon: (v: boolean) => void; dangGhi: boolean; onQuyet: (l: Lenh[], q: QuyetDinhChi) => void }) {
   const { r, d, lan, tt } = l;
   const tong = phaiTraCua(r);
   const daChi = cacLan(r).reduce((s, x) => s + (x.chiLuc && x.id !== d.id ? x.amount : 0), 0);
-  const conSau = tong - daChi - d.amount;
+  const daDuyet = cacLan(r).reduce((s, x) => s + (trangThaiLan(x) === "da-duyet" && x.id !== d.id ? x.amount : 0), 0);
+  const conSau = tong - daChi - daDuyet - d.amount;
   const khac = cacLan(r).filter((x) => x.id !== d.id);
   const hong = r.trangThaiHang !== "binh-thuong";
-  const tichDuoc = tt === "cho-duyet" && !hong;
+  const tichDuoc = tt === "cho-duyet" && !hong && !cuaToi;
   const rieng = tenBangRieng(r.category, r.tableName);
   const ten = `chi lần ${lan} — ${r.name}`;
   return (
@@ -84,14 +108,15 @@ function TheLenh({ l, chon, onChon, dangGhi, onQuyet }: { l: Lenh; chon: boolean
       <div className="dc-tien">
         <span className="muted">Chi lần {lan}</span>
         <b className="dc-so">{fmtMoney(d.amount)}</b>
-        <TienDoChi daChi={daChi} dangXet={d.amount} tong={tong} />
+        <TienDoChi daChi={daChi} dangXet={daDuyet + d.amount} tong={tong} />
         <span className="dc-tren-tong">trên tổng <b>{fmtMoney(tong)}</b></span>
-        <span className="muted">{daChi ? `Đã chi ${fmtMoney(daChi)} · ` : ""}{conSau >= 0 ? `còn lại sau lần này ${fmtMoney(conSau)}` : <span className="inv-in-hop-canh">vượt tổng {fmtMoney(-conSau)}</span>}</span>
+        <span className="muted">{daChi ? `Đã chi ${fmtMoney(daChi)} · ` : ""}{daDuyet ? `đã duyệt lần khác ${fmtMoney(daDuyet)} · ` : ""}{conSau >= 0 ? `còn lại sau lần này ${fmtMoney(conSau)}` : <span className="inv-in-hop-canh">vượt tổng {fmtMoney(-conSau)}</span>}</span>
         <span className="muted">{NHAN_HINH_THUC[d.method]}{d.date ? ` · ${tt === "da-chi" ? "ngày" : "dự kiến"} ${fmtNgayThuan(d.date)}` : ""}</span>
       </div>
       <div className="dc-viec">
         {tt !== "cho-duyet" && <NhanLan tt={tt} />}
-        {(tt === "cho-duyet" || tt === "tu-choi") && !hong && <button type="button" className="btn btn-primary" disabled={dangGhi} aria-label={`Duyệt ${ten}`} onClick={() => onQuyet([l], "duyet")}>Duyệt chi</button>}
+        {cuaToi && (tt === "cho-duyet" || tt === "tu-choi") && <span className="muted">Lệnh do bạn lập — cần người khác duyệt.</span>}
+        {(tt === "cho-duyet" || tt === "tu-choi") && !hong && !cuaToi && <button type="button" className="btn btn-primary" disabled={dangGhi} aria-label={`Duyệt ${ten}`} onClick={() => onQuyet([l], "duyet")}>Duyệt chi</button>}
         {tt === "cho-duyet" && <button type="button" className="btn" disabled={dangGhi} aria-label={`Không duyệt ${ten}`} onClick={() => onQuyet([l], "tu-choi")}>Không duyệt</button>}
         {tt === "da-duyet" && <button type="button" className="btn btn-sm" disabled={dangGhi} aria-label={`Rút lại lệnh duyệt ${ten}`} onClick={() => onQuyet([l], "bo-duyet")}>Rút lại duyệt</button>}
       </div>
@@ -99,7 +124,7 @@ function TheLenh({ l, chon, onChon, dangGhi, onQuyet }: { l: Lenh; chon: boolean
   );
 }
 
-export function DuyetChiPage() {
+export function DuyetChiPage({ me }: { me: Pick<Me, "id" | "role"> }) {
   const qc = useQueryClient();
   const { data, isPending, error, refetch } = useQuery({ queryKey: ["inputInvoices"], queryFn: api.inputInvoices });
   const [the, setThe] = useState<The>("cho-duyet");
@@ -111,8 +136,10 @@ export function DuyetChiPage() {
   const hien = useMemo(() => tatCa.filter((l) => (the === "tat-ca" || l.tt === the) && smartTextMatch(q, [
     l.r.sheetCode, l.r.quoteCode, l.r.title, l.r.name, l.r.detail, l.r.ns, l.r.customerName, l.r.customerCode, l.r.companyName, l.d.byName, l.d.note, l.d.amount, fmtMoney(l.d.amount),
   ])), [tatCa, the, q]);
+  // Người lập lệnh không tự duyệt lệnh của mình (máy chủ: 409 tu-duyet); quản trị được miễn.
+  const cuaToi = (l: Lenh) => me.role !== "admin" && l.d.byId === me.id;
   // Lệnh đã chọn mà nay không còn chờ duyệt (người khác duyệt trước, kế toán xoá) tự rơi khỏi lựa chọn.
-  const choDuoc = hien.filter((l) => l.tt === "cho-duyet" && l.r.trangThaiHang === "binh-thuong" && !!l.r.rid);
+  const choDuoc = hien.filter((l) => l.tt === "cho-duyet" && l.r.trangThaiHang === "binh-thuong" && !!l.r.rid && !cuaToi(l));
   const dangChon = choDuoc.filter((l) => chon.has(l.khoa));
   const err = error ? (error instanceof ApiError ? error.message : "Lỗi tải dữ liệu") : "";
 
@@ -120,15 +147,23 @@ export function DuyetChiPage() {
     if (dangGhi || !ds.length) return;
     const tien = ds.reduce((s, l) => s + l.d.amount, 0);
     let lyDo: string | null = null;
+    const vuot = qd === "duyet" ? vuotKhiDuyet(ds) : [];
     if (qd === "tu-choi") {
       lyDo = await promptModal(ds.length > 1 ? `Không duyệt ${ds.length} lệnh chi` : `Không duyệt chi lần ${ds[0].lan}`, "Lý do (kế toán sẽ thấy) — để trống cũng được:", { placeholder: "VD: thiếu hóa đơn, sai số tiền…", confirmText: "Không duyệt" });
       if (lyDo === null) return;
+    } else if (vuot.length) {
+      const ke = vuot.slice(0, 3).map(({ l, vuot: v }) => `"${l.r.name}" vượt ${fmtMoney(v)} đ`).join(", ") + (vuot.length > 3 ? ` và ${vuot.length - 3} khoản khác` : "");
+      if (!(await confirmModal("Chi vượt số phải trả", `Cộng các lần đã chi và đã duyệt: ${ke}. Vẫn duyệt ${ds.length > 1 ? `${ds.length} lệnh, tổng` : "lệnh"} ${fmtMoney(tien)} đ?`, { danger: true, confirmText: "Vẫn duyệt" }))) return;
     } else if (qd === "duyet" && ds.length > 1 && !(await confirmModal(`Duyệt chi ${ds.length} lệnh`, `Tổng ${fmtMoney(tien)} đ. Kế toán sẽ thanh toán được ngay sau khi duyệt.`, { confirmText: `Duyệt ${ds.length} lệnh` }))) return;
     setDangGhi(true);
     try {
-      const kq = await api.duyetChi({ quyet: qd, ...(lyDo ? { lyDo: lyDo.slice(0, 300) } : {}), khoan: ds.map((l) => ({ quoteId: l.r.quoteId, side: l.r.side, rid: l.r.rid!, baseVersion: l.r.version, lanId: l.d.id, amount: l.d.amount })) });
-      if (isPreviewMode()) { toast("Đang xem thử quyền — thay đổi KHÔNG được ghi vào dữ liệu thật.", "info"); return; }
-      vaKhoan(qc, kq.ok);
+      const kq: { ok: KhoanChiDto[]; loi: { message: string }[] } = { ok: [], loi: [] };
+      for (const luot of chiaLuot(ds)) {
+        const x = await api.duyetChi({ quyet: qd, ...(lyDo ? { lyDo: lyDo.slice(0, 300) } : {}), ...(vuot.length ? { choVuot: true } : {}), khoan: luot.map((l) => ({ quoteId: l.r.quoteId, side: l.r.side, rid: l.r.rid!, baseVersion: l.r.version, lanId: l.d.id, amount: l.d.amount })) });
+        if (isPreviewMode()) { toast("Đang xem thử quyền — thay đổi KHÔNG được ghi vào dữ liệu thật.", "info"); return; }
+        vaKhoan(qc, x.ok);
+        kq.ok.push(...x.ok); kq.loi.push(...x.loi);
+      }
       setChon(new Set());
       const xong = ds.length - kq.loi.length;
       if (xong) toast(qd === "duyet" ? `Đã duyệt chi ${xong} lệnh — kế toán thanh toán được rồi` : qd === "tu-choi" ? `Đã trả lại ${xong} lệnh` : "Đã rút lại lệnh duyệt", "success");
@@ -157,12 +192,12 @@ export function DuyetChiPage() {
             <select name="tinhTrangLenh" value={the} onChange={(e) => setThe(e.target.value as The)} aria-label="Lọc theo tình trạng lệnh">
               {THE.map(([k, nhan]) => <option key={k} value={k}>{nhan} ({dem.get(k)?.n ?? 0})</option>)}
             </select>
-            <input className="grow" type="search" name="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm không dấu: dự án, chương trình, hạng mục, khách, số tiền…" aria-label="Tìm lệnh chi" />
+            <input className="grow" type="search" name="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm không dấu: mã / tên dự án, hạng mục, khách, số tiền…" aria-label="Tìm lệnh chi" />
             {choDuoc.length > 1 && <label className="dc-tat-ca"><input type="checkbox" name="chonTatCa" checked={dangChon.length === choDuoc.length} onChange={(e) => setChon(e.currentTarget.checked ? new Set(choDuoc.map((l) => l.khoa)) : new Set())} /> Chọn cả {choDuoc.length} lệnh</label>}
           </div>
           {hien.length === 0
             ? <div className="empty">{q ? "Không có lệnh nào khớp ô tìm." : TRONG[the]}</div>
-            : <ul className="dc-ds">{hien.map((l) => <TheLenh key={l.khoa} l={l} chon={chon.has(l.khoa)} dangGhi={dangGhi} onQuyet={(ds, qd) => void quyet(ds, qd)}
+            : <ul className="dc-ds">{hien.map((l) => <TheLenh key={l.khoa} l={l} cuaToi={cuaToi(l)} chon={chon.has(l.khoa)} dangGhi={dangGhi} onQuyet={(ds, qd) => void quyet(ds, qd)}
                 onChon={(v) => setChon((s) => { const m = new Set(s); if (v) m.add(l.khoa); else m.delete(l.khoa); return m; })} />)}</ul>}
           {dangChon.length > 0 && (
             <div className="dc-thanh" role="region" aria-label="Các lệnh đang chọn">

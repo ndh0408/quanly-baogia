@@ -6,14 +6,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { InputInvoiceRow, LanChi } from "../lib/api";
 
-const h = vi.hoisted(() => ({ rows: [] as unknown[], duyet: vi.fn(), toast: vi.fn(), lyDo: "Sai số tiền" as string | null, dongY: true, xemThu: false }));
-vi.mock("../lib/ui", async (goc) => ({ ...(await goc<typeof import("../lib/ui")>()), toast: (...a: unknown[]) => h.toast(...a), confirmModal: async () => h.dongY, promptModal: async () => h.lyDo }));
+const h = vi.hoisted(() => ({ rows: [] as unknown[], duyet: vi.fn(), toast: vi.fn(), lyDo: "Sai số tiền" as string | null, dongY: true, xemThu: false, hoi: vi.fn(), toi: { id: 99, role: "accountant" } }));
+vi.mock("../lib/ui", async (goc) => ({ ...(await goc<typeof import("../lib/ui")>()), toast: (...a: unknown[]) => h.toast(...a), confirmModal: async (...a: unknown[]) => { h.hoi(...a); return h.dongY; }, promptModal: async () => h.lyDo }));
 vi.mock("../lib/api", async (goc) => {
   const that = await goc<typeof import("../lib/api")>();
   return { ...that, isPreviewMode: () => h.xemThu, api: { ...that.api, inputInvoices: async () => ({ data: h.rows, meta: { quotes: 1, truncated: false } }), duyetChi: h.duyet } };
 });
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-import { DuyetChiPage, docLenh } from "./DuyetChi";
+import { DuyetChiPage, chiaLuot, docLenh, vuotKhiDuyet } from "./DuyetChi";
 
 const luc = (ngay: number) => `2026-12-${String(ngay).padStart(2, "0")}T03:00:00.000Z`;
 const lan = (id: string, amount: number, o: Partial<LanChi> = {}): LanChi => ({
@@ -30,11 +30,11 @@ const hang = (rid: string, paymentParts: LanChi[], o: Partial<InputInvoiceRow> =
 });
 
 let khung: HTMLDivElement, root: Root | null = null;
-beforeEach(() => { h.duyet.mockReset(); h.toast.mockReset(); h.lyDo = "Sai số tiền"; h.dongY = true; h.xemThu = false; });
+beforeEach(() => { h.duyet.mockReset(); h.toast.mockReset(); h.hoi.mockReset(); h.toi = { id: 99, role: "accountant" }; h.lyDo = "Sai số tiền"; h.dongY = true; h.xemThu = false; });
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; });
 async function mo(rows: InputInvoiceRow[]) {
   h.rows = rows; khung = document.createElement("div"); document.body.appendChild(khung); root = createRoot(khung);
-  await act(async () => { root!.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DuyetChiPage /></QueryClientProvider>); });
+  await act(async () => { root!.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DuyetChiPage me={h.toi} /></QueryClientProvider>); });
   await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 }
 const the = () => [...khung.querySelectorAll<HTMLElement>(".dc-the")];
@@ -66,6 +66,42 @@ describe("Trang Duyệt chi", () => {
     expect(khung.querySelector(".empty")!.textContent).toContain("Không có lệnh chi nào đang chờ duyệt");
     loc("da-duyet");
     expect(nut("Rút lại duyệt")).toBeDefined();
+  });
+
+  it("lệnh do CHÍNH MÌNH lập: không có nút Duyệt, không tích được; admin thì được", async () => {
+    h.toi = { id: 1, role: "accountant" };
+    await mo([hang("a", [lan("1", 5_000_000)])]);
+    expect(nut("Duyệt chi")).toBeUndefined();
+    expect(the()[0].textContent).toContain("cần người khác duyệt");
+    expect(the()[0].querySelector("input[type=checkbox]")).toBeNull();
+    act(() => root?.unmount()); h.toi = { id: 1, role: "admin" };
+    await mo([hang("a", [lan("1", 5_000_000)])]);
+    expect(nut("Duyệt chi")).toBeDefined();
+  });
+
+  it("hai lệnh cộng lại VƯỢT số phải trả: hỏi riêng, nêu số vượt; đồng ý mới gửi kèm choVuot, từ chối thì không gửi", async () => {
+    const r = hang("a", [lan("1", 7_000_000), lan("2", 7_000_000)]);
+    expect(vuotKhiDuyet(docLenh([r])).map((x) => x.vuot)).toEqual([4_000_000]);
+    expect(vuotKhiDuyet(docLenh([r]).slice(0, 1))).toEqual([]);
+    expect(vuotKhiDuyet(docLenh([hang("b", [lan("1", 7_000_000, { duyetLuc: luc(11) }), lan("2", 7_000_000)])]).filter((l) => l.tt === "cho-duyet")).map((x) => x.vuot), "lần đã duyệt trước cũng tính").toEqual([4_000_000]);
+    await mo([r]);
+    await bam(khung.querySelector<HTMLInputElement>('input[name="chonTatCa"]')!);
+    h.dongY = false;
+    await bam(nut("Duyệt chi 2 lệnh")!);
+    expect(h.hoi.mock.calls[0][0]).toBe("Chi vượt số phải trả");
+    expect(h.hoi.mock.calls[0][1]).toContain("vượt 4.000.000");
+    expect(h.duyet).not.toHaveBeenCalled();
+    h.dongY = true; h.duyet.mockResolvedValue({ ok: [], loi: [] });
+    await bam(nut("Duyệt chi 2 lệnh")!);
+    expect(h.duyet.mock.calls[0][0]).toMatchObject({ quyet: "duyet", choVuot: true });
+  });
+
+  it("chiaLuot: quá 200 lệnh thì chia lượt, không xé lệnh của một khoản", () => {
+    const ds = docLenh(Array.from({ length: 101 }, (_, i) => hang(`k${i}`, [lan(`${i}a`, 1), lan(`${i}b`, 1), lan(`${i}c`, 1)])));
+    const luot = chiaLuot(ds);
+    expect(luot.flat()).toHaveLength(303);
+    expect(luot.every((l) => l.length <= 200)).toBe(true);
+    for (const l of luot) for (const x of l) expect(l.filter((y) => y.r.key === x.r.key)).toHaveLength(3);
   });
 
   it("Không duyệt hỏi lý do rồi gửi kèm; bấm Huỷ ở ô lý do thì không gửi", async () => {

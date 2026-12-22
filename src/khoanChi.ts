@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import { extraTableSum } from "./quoteUtils.js";
 import { httpError } from "./httpError.js";
 import { laNgayLich, homNayVN } from "./vnTime.js";
+import { thueSuatVat } from "../shared/thue-chi.js";
 
 /**
  * PHÍA của một hàng: "sheet" = Chi phí HCM + Phí khách hàng của MỌI trang (`QuoteSheet.extraTables`), "hn" = bảng Hà
@@ -69,6 +70,8 @@ export type KhoanChiNap = {
   invoiceDate: Date | string | null;
   /** Các lần chi — đọc qua docLanChi. */
   paymentParts?: unknown;
+  /** Mức VAT kế toán chọn (8 | 10); null = theo báo giá. */
+  vatPercent?: number | null;
   accountingNote: string | null;
   rowSnapshot: unknown;
   legacySeed: unknown;
@@ -112,7 +115,7 @@ export type LanChi = {
 /** Phần kế toán gửi lên cho một lần chi — dấu duyệt / dấu người ghi do MÁY CHỦ giữ, client không đặt được. */
 export type LanChiGui = { id?: string; date?: string | null; amount: number; method: HinhThucChi; note?: string | null; chi?: boolean };
 /** Trần số lần chi của một khoản — chỉ để chặn dữ liệu vô lý. */
-export const TRAN_LAN_CHI = 50;
+export const TRAN_LAN_CHI = 200;
 const CHUA_DUYET = { duyetLuc: null, duyetById: null, duyetBoi: null } as const;
 const CHUA_TU_CHOI = { tuChoiLuc: null, tuChoiBoi: null, tuChoiLyDo: null } as const;
 const CHUA_CHI = { chiLuc: null, chiById: null, chiBoi: null } as const;
@@ -167,7 +170,8 @@ export function gopLanChi(cu: LanChi[], gui: LanChiGui[], nguoi: NguoiGhi, sinh:
     const chi = g.chi ?? !!c.chiLuc;
     if (doiTien && c.chiLuc) throw loiCoMa(409, "lan-chi-da-chi", `${ten} đã thanh toán — bỏ đánh dấu đã thanh toán, lưu lại rồi mới sửa số tiền.`);
     let d: LanChi = { ...c, ...nhap };
-    if (doiTien) d = { ...d, ...CHUA_DUYET };
+    // Người lập lệnh = người đặt ra SỐ TIỀN đang chờ duyệt: ai sửa số thì lệnh là của người đó (khoá "không tự duyệt" ở quyetLanChi).
+    if (doiTien) d = { ...d, ...CHUA_DUYET, byId: nguoi.id, byName: nguoi.ten, at: nguoi.luc.toISOString() };
     if (c.tuChoiLuc && (doiTien || c.date !== nhap.date || c.method !== nhap.method || c.note !== nhap.note)) d = { ...d, ...CHUA_TU_CHOI };
     if (!chi) return c.chiLuc ? { ...d, ...CHUA_CHI } : d;
     if (c.chiLuc) return d;
@@ -181,12 +185,15 @@ export function gopLanChi(cu: LanChi[], gui: LanChiGui[], nguoi: NguoiGhi, sinh:
 
 export type QuyetDinhChi = "duyet" | "tu-choi" | "bo-duyet";
 /** Áp quyết định của người duyệt lên MỘT lần chi. Lần đã chi thì lệnh là chứng cứ của tiền đã ra: không đổi được nữa. */
-export function quyetLanChi(ds: LanChi[], p: { lanId: string; amount: number; quyet: QuyetDinhChi; lyDo?: string | null }, nguoi: NguoiGhi): LanChi[] {
+export function quyetLanChi(ds: LanChi[], p: { lanId: string; amount: number; quyet: QuyetDinhChi; lyDo?: string | null }, nguoi: NguoiGhi & { duocTuDuyet?: boolean }): LanChi[] {
   const i = ds.findIndex((d) => d.id === p.lanId);
   if (i < 0) throw loiCoMa(409, "khoan-chi-da-doi", "Lệnh chi này vừa bị kế toán xoá — đã nạp lại.");
   const d = ds[i];
   if (d.chiLuc) throw loiCoMa(409, "lan-chi-da-chi", `Chi lần ${i + 1} đã thanh toán — không đổi quyết định được.`);
   if (d.amount !== p.amount) throw loiCoMa(409, "tien-doi", `Chi lần ${i + 1} vừa đổi số tiền thành ${new Intl.NumberFormat("vi-VN").format(d.amount)} — xem lại rồi duyệt.`);
+  if (p.quyet === "duyet" && d.byId != null && d.byId === nguoi.id && !nguoi.duocTuDuyet) {
+    throw loiCoMa(409, "tu-duyet", `Chi lần ${i + 1} do chính bạn lập — cần người khác duyệt.`);
+  }
   const luc = nguoi.luc.toISOString();
   const dau = p.quyet === "duyet" ? { ...CHUA_TU_CHOI, duyetLuc: luc, duyetById: nguoi.id, duyetBoi: nguoi.ten }
     : p.quyet === "tu-choi" ? { ...CHUA_DUYET, tuChoiLuc: luc, tuChoiBoi: nguoi.ten, tuChoiLyDo: chu(p.lyDo) }
@@ -675,6 +682,8 @@ export type KhoanChiDto = {
   paidAmount: number | null;
   /** Đã chi mà số tiền hiện tại khác số lúc tích — "Số tiền đã đổi sau khi chi". */
   tienDoi: boolean;
+  /** % VAT đang áp cho khoản (mức kế toán chọn, chưa chọn thì theo báo giá). */
+  vatPercent: number;
   invoiceDate: string | null;
   /** Các lần chi (rỗng = chưa có lệnh nào, hoặc khoản chi từ trước 2026-12-22) + tổng các lần ĐÃ chi. */
   paymentParts: LanChi[];
@@ -698,6 +707,8 @@ export function dtoKhoanChi(p: {
   itJson?: Record<string, any> | null;
   /** Số tiền hiện tại của hàng (null: hàng không còn trong báo giá). */
   tienHienTai?: number | null;
+  /** % VAT của báo giá — dùng khi kế toán chưa chọn mức riêng. */
+  vatBaoGia?: unknown;
   /** id → tên, cho `paidById` của cờ JSON cũ (khoản thì đã chụp sẵn tên). */
   tenNguoi?: Map<number, string>;
 }): KhoanChiDto {
@@ -737,6 +748,7 @@ export function dtoKhoanChi(p: {
       })),
     paidAmount,
     tienDoi: tt.paid && paidAmount != null && p.tienHienTai != null && paidAmount !== p.tienHienTai,
+    vatPercent: thueSuatVat(entry?.vatPercent, p.vatBaoGia),
     invoiceDate: entry ? ngayRaChuoi(entry.invoiceDate) : null,
     paymentParts: lanChi,
     daChiLan: tongDaChiLan(lanChi),

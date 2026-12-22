@@ -9,8 +9,8 @@ import {
   LOAI_BANG, NHAN_HINH_THUC, NHAN_LY_DO_RUT, anhHienDuoc, laPdfDataUrl, fmtNgayThuan, fmtSoLuong, giaTriTruong, hinhThucCua,
   lyDoKhongTich, moTaXungDot, nhanTrangThaiHang, tenBangRieng, thanKhoanChi, xungDotKhoanChi, type GocKhoanChi, type NhapKhoanChi, type TruongKhoanChi,
 } from "../lib/khoanChi";
-import { cacLan, chiTuTruoc, coLenhMoi, congCua, lanGoDo, ngayTraGanNhat, type NhapLan } from "../lib/lanChi";
-import { nhanThue, tienCoThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
+import { cacLan, chiTuTruoc, coLenhMoi, congCua, lanGoDo, ngayTraGanNhat, phaiTraCua, type NhapLan } from "../lib/lanChi";
+import { MUC_VAT, nhanThue, tienCoThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
 import { CacLanChi, lanTrong } from "./CacLanChi";
 
 // HỘP "KHOẢN CHI" — trang Hóa đơn đầu vào (chủ repo 2026-10-06: "cái thanh toán bên đó là cho kế toán"). Kế toán lập LỆNH
@@ -93,11 +93,15 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
   /** Đã có tiền ra (đủ hoặc mới một phần) — từ lúc đó đính được ảnh chứng từ. */
   const coTienRa = paid || lanDaTra.length > 0;
   const tienMat = lanDaTra.length ? lanDaTra.every((d) => d.method === "tien-mat") : hinhThuc === "tien-mat";
-  const c = congCua(row);
+  // Mức VAT đang chọn trong hộp (chưa lưu) đổi ngay số phải trả và phần còn lại hiện bên dưới.
+  const rowTinh = nhap.vatPercent !== undefined ? { ...row, vatPercent: nhap.vatPercent } : row;
+  const mucVat = rowTinh.vatPercent ?? VAT_MAC_DINH;
+  const c = congCua(rowTinh);
   // Tích tay cả khoản chỉ khi số đã duyệt đủ thành tiền (máy chủ: 409 chua-duyet-tt).
   const lyDoTich = lyDoKhongTich(row) ?? (!row.paid && (!lanDs.some((d) => d.duyetLuc) || c.daChi + c.daDuyet < row.amount)
     ? "Nhập số tiền ở Các lần chi rồi Lưu để gửi duyệt. Được duyệt thì bấm Thanh toán — trả đủ là tự thành Đã chi." : null);
   const ghiDuoc = row.coTheGhi && !!row.rid && !mat;
+  const hienChonVat = row.chungTu === "VAT" && canPay && ghiDuoc;
   const khoaTich = !canPay || !!lyDoTich || !ghiDuoc;
   // Ảnh MỚI chỉ cho khoản đang / sẽ là ĐÃ CHI, và hàng còn trong báo giá (máy chủ: 400 chua-danh-dau / 409 hang-khong-con).
   const dinhAnhDuoc = canPay && coTienRa && ghiDuoc && row.trangThaiHang !== "khong-con-hang";
@@ -234,6 +238,12 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
       );
       if (!ok) return;
     }
+    if (v && !row.paid) {
+      const thieu = phaiTraCua(rowTinh) - c.daChi - c.daDuyet;
+      if (thieu > 0 && !(await confirmModal("Chốt khoản khi chưa đủ số phải trả?",
+        `Số đã duyệt ${fmtMoney(c.daChi + c.daDuyet)} đ còn thiếu ${fmtMoney(thieu)} đ so với phải trả ${fmtMoney(phaiTraCua(rowTinh))} đ (gồm thuế). Chỉ chốt khi nhà cung cấp thu đúng số đã duyệt.`, { confirmText: "Vẫn chốt Đã chi" }))) return;
+      if (!conSong.current) return;
+    }
     batDauSua("paid");
     // Bỏ tích: xoá hình thức — máy chủ cũng xoá.
     setNhap((x) => (v
@@ -322,7 +332,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
             <dd>{row.customerName || row.customerCode || "—"}</dd>
             <dt>Loại bảng</dt>
             <dd><span className={`extra-cat-badge cat-${row.category}`}>{LOAI_BANG[row.category] ?? row.category}</span>{tenRieng ? ` · ${tenRieng}` : ""}</dd>
-            <dt>Chương trình</dt>
+            <dt>Tên dự án</dt>
             <dd>{row.title || "—"}</dd>
             <dt>Hạng mục</dt>
             <dd>{row.name || "—"}{row.detail ? <span className="muted"> — {row.detail}</span> : null}</dd>
@@ -334,7 +344,20 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
             {row.chungTu && row.chungTu !== "TM" && (
               <>
                 <dt>Có thuế</dt>
-                <dd><strong>{fmtMoney(tienCoThue(row.amount, row.chungTu, row.vatPercent ?? VAT_MAC_DINH))}</strong> <span className="muted">({nhanThue(row.chungTu, row.vatPercent ?? VAT_MAC_DINH)})</span></dd>
+                <dd className="inv-in-hop-thue">
+                  <strong>{fmtMoney(tienCoThue(row.amount, row.chungTu, mucVat))}</strong>
+                  {!hienChonVat && <span className="muted">({nhanThue(row.chungTu, mucVat)})</span>}
+                  {hienChonVat && (
+                    <span className="chon-vat" role="radiogroup" aria-label="Mức VAT của hóa đơn">
+                      {MUC_VAT.map((v) => (
+                        <label key={v} className="inv-in-hop-tick">
+                          <input type="radio" name="mucVat" value={v} checked={mucVat === v} onChange={() => { batDauSua("mucVat"); setNhap((x) => ({ ...x, vatPercent: v })); }} />
+                          <span>VAT {v}%</span>
+                        </label>
+                      ))}
+                    </span>
+                  )}
+                </dd>
               </>
             )}
             <dt>Account duyệt</dt>
@@ -346,7 +369,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
 
           {chiTuTruoc(row)
             ? null
-            : <CacLanChi row={row} nhap={nhapLan} ghiDuoc={canPay && ghiDuoc} themDuoc={themLanDuoc} dangLuu={dangLuu || dangNen || ngayLoi || goDo}
+            : <CacLanChi row={rowTinh} nhap={nhapLan} ghiDuoc={canPay && ghiDuoc} themDuoc={themLanDuoc} dangLuu={dangLuu || dangNen || ngayLoi || goDo}
                          onNhap={suaLan} onNgayLoi={baoNgayLoi} onThanhToan={(d, lan) => void thanhToan(d, lan)} onBoThanhToan={(d, lan) => void boThanhToan(d, lan)} />}
           {goDo && <p className="inv-in-hop-canh" role="status">Có lần chi chưa nhập số tiền.</p>}
 

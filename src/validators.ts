@@ -499,6 +499,8 @@ export const KhoanChiSchema = z
     // HÓA ĐƠN VAT (chỉ hàng chứng từ VAT — máy chủ kiểm): data-URL ảnh hoặc PDF = đưa HĐ mới (bản cũ RÚT vào lịch sử); `null` = gỡ.
     // ĐỘC LẬP với `paid`: đưa trước hay sau khi tích đều được. Cùng trần 900.000 ký tự với ảnh chứng từ.
     vatProof: z.string().max(900_000, "Tệp hóa đơn VAT quá lớn (tối đa ~650 KB)").regex(VAT_PROOF_DATA_URL_RE, "Hóa đơn VAT phải là ảnh PNG / JPG / WEBP hoặc PDF").nullable().optional(),
+    // Mức VAT của hóa đơn nhà cung cấp — chỉ hàng chứng từ VAT (máy chủ kiểm).
+    vatPercent: z.union([z.literal(8), z.literal(10)], "Mức VAT chỉ nhận 8 hoặc 10").optional(),
     invoiceDate: z
       .union([z.literal(""), z.string().refine(laNgayLich, "Ngày hóa đơn phải là ngày có thật, dạng YYYY-MM-DD")])
       .nullable()
@@ -509,8 +511,8 @@ export const KhoanChiSchema = z
     accountingNote: z.string("Ghi chú kế toán phải là chữ").trim().max(GHI_CHU_KE_TOAN_TOI_DA, `Ghi chú kế toán tối đa ${GHI_CHU_KE_TOAN_TOI_DA} ký tự`).nullable().optional(),
   })
   .refine(
-    (b) => b.paid !== undefined || b.paidMethod !== undefined || b.paidProof !== undefined || b.vatProof !== undefined || b.invoiceDate !== undefined || b.accountingNote !== undefined || b.paymentParts !== undefined,
-    "Không có gì để đổi: cần gửi 'đã chi', hình thức thanh toán, ảnh chứng từ, hóa đơn VAT, các lần chi hoặc ghi chú kế toán",
+    (b) => b.paid !== undefined || b.paidMethod !== undefined || b.paidProof !== undefined || b.vatProof !== undefined || b.invoiceDate !== undefined || b.accountingNote !== undefined || b.paymentParts !== undefined || b.vatPercent !== undefined,
+    "Không có gì để đổi: cần gửi 'đã chi', hình thức thanh toán, ảnh chứng từ, hóa đơn VAT, mức VAT, các lần chi hoặc ghi chú kế toán",
   )
   .refine((b) => !(b.paid === false && typeof b.paidProof === "string"), "Bỏ đánh dấu đã chi thì không đính ảnh chứng từ được")
   .refine((b) => !(b.paid === false && b.paidMethod !== undefined), "Bỏ đánh dấu đã chi thì không chọn hình thức thanh toán được");
@@ -520,6 +522,8 @@ export const KhoanChiSchema = z
 export const DuyetChiSchema = z.object({
   quyet: z.enum(["duyet", "tu-choi", "bo-duyet"], "Quyết định chỉ nhận 'duyet', 'tu-choi' hoặc 'bo-duyet'"),
   lyDo: z.string().trim().max(300, "Lý do tối đa 300 ký tự").nullable().optional(),
+  // Người duyệt ĐÃ được báo là các lệnh này vượt tổng phải trả và vẫn đồng ý. Vắng mà vượt → 409 vuot-tong, không ghi.
+  choVuot: z.boolean().optional(),
   // Mỗi phần tử là MỘT LẦN CHI. `amount` = số tiền người duyệt đang nhìn: kế toán vừa sửa thì máy chủ từ chối, không duyệt nhầm số.
   khoan: z.array(KhoanChiParams.extend({
     baseVersion: z.number().int().min(0),

@@ -26,6 +26,8 @@ export const PII_FIELDS: Record<string, PiiField[]> = {
     { plain: "idCard", enc: "idCardEnc", idx: "idCardIdx" },
     { plain: "bankAccount", enc: "bankAccountEnc" },
     { plain: "salary", enc: "salaryEnc" },
+    // Bảng chi tiết nghiệm thu (đơn giá × số lượng = lương) — cùng mức nhạy cảm với `salary`.
+    { plain: "acceptanceItems", enc: "acceptanceItemsEnc" },
   ],
   Employee: [
     { plain: "idCard", enc: "idCardEnc", idx: "idCardIdx" },

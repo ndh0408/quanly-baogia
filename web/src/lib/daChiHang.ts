@@ -16,18 +16,18 @@ import { api, type DaChiHang, type DaChiBaoGiaResp, type PhiaKhoanChi } from "./
  * GET /quotes/:id/khoan-chi/:side/:rid/anh mà không phải luồn thêm prop qua ExtraTables / HnTables. Vắng = chỉ hiện chữ.
  * Phần tử có `paid === false` là hàng CHƯA chi mà đã có HĐ VAT ("Có HĐ VAT · chưa TT").
  */
-export type DaChiTheoRid = ReadonlyMap<string, DaChiHang> & { readonly nguon?: { quoteId: number; side: PhiaKhoanChi } };
+export type DaChiTheoRid = ReadonlyMap<string, DaChiHang> & { readonly nguon?: { quoteId: number; side: PhiaKhoanChi }; /** rid → mức VAT kế toán chọn riêng */ readonly mucVat?: Record<string, number> };
 export type DaChiBaoGia = { sheet: DaChiTheoRid; hn: DaChiTheoRid };
 
 /** Nhịp gom: nhiều sự kiện liền nhau (kế toán tích một loạt) → một lần gọi. */
 const NHIP_GOM_MS = 300;
 
 /** Hàng đã chi (`sheet`/`hn`, paid) + hàng chưa chi có HĐ VAT (`vatChuaChi`, paid=false) → một map theo rid, gắn `nguon`. */
-export function dungMap(quoteId: number, side: PhiaKhoanChi, r: Pick<DaChiBaoGiaResp, "sheet" | "hn" | "vatChuaChi">): DaChiTheoRid {
+export function dungMap(quoteId: number, side: PhiaKhoanChi, r: Pick<DaChiBaoGiaResp, "sheet" | "hn" | "vatChuaChi" | "mucVat">): DaChiTheoRid {
   const m = new Map<string, DaChiHang>();
   for (const h of r.vatChuaChi?.[side] || []) m.set(h.rid, { ...h, paid: false });
   for (const h of r[side] || []) m.set(h.rid, { ...h, paid: true });
-  return Object.assign(m, { nguon: { quoteId, side } });
+  return Object.assign(m, { nguon: { quoteId, side }, mucVat: r.mucVat?.[side] ?? {} });
 }
 
 export function useDaChiBaoGia(quoteId: number | null | undefined): DaChiBaoGia | null {

@@ -153,11 +153,13 @@ export type NhapKhoanChi = {
   xacNhanTien?: boolean;
   /** Các lần chi: bản vá theo từng lần (lib/lanChi.ts). */
   lan?: NhapLan;
+  /** Mức VAT đang chọn cho khoản. */
+  vatPercent?: 8 | 10;
   accountingNote?: string;
 };
 /** Quyền theo TRƯỜNG (máy chủ kiểm y hệt): tích + ảnh + lần chi ← invoice:input:pay; ghi chú ← invoice:edit. */
 export type QuyenKhoanChi = { canPay: boolean; canEdit: boolean };
-export type DongKhoanChi = Pick<InputInvoiceRow, "version" | "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "tienDoi" | "accountingNote" | "paymentParts" | "daChiLan">;
+export type DongKhoanChi = Pick<InputInvoiceRow, "version" | "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "tienDoi" | "accountingNote" | "paymentParts" | "daChiLan" | "vatPercent">;
 
 /**
  * THÂN lệnh PUT khoản chi: CHỈ trường thật sự đổi so với dòng hiện tại + `baseVersion`; `null` = không có gì để gửi.
@@ -176,6 +178,7 @@ export function thanKhoanChi(r: DongKhoanChi, n: NhapKhoanChi, q: QuyenKhoanChi)
     const coLan = !!r.paymentParts?.length;
     const lan = ganNhapLan(r, n.lan);
     if (lan) than.paymentParts = lan;
+    if (n.vatPercent !== undefined && n.vatPercent !== r.vatPercent) than.vatPercent = n.vatPercent;
     const anh = typeof n.anhMoi === "string" && n.anhMoi ? n.anhMoi : null;
     if (paid !== r.paid) {
       than.paid = paid;
@@ -204,10 +207,10 @@ export function thanKhoanChi(r: DongKhoanChi, n: NhapKhoanChi, q: QuyenKhoanChi)
 // Realtime nạp lại dòng trong lúc hộp đang mở: ô CHƯA đụng tự lấy giá trị mới (NhapKhoanChi), `baseVersion` theo dòng mới —
 // nên lần Lưu sau KHÔNG nhận 409 và ghi đè im lặng phần người kia vừa ghi vào ĐÚNG ô mình đang sửa. Hộp chụp giá trị của
 // mỗi ô lúc BẮT ĐẦU sửa ô đó; lúc Lưu, ô nào sắp ghi mà dòng hiện tại đã khác bản chụp → hỏi trước khi ghi đè.
-export type TruongKhoanChi = "paid" | "hinhThuc" | "anh" | "vat" | "lan" | "accountingNote";
+export type TruongKhoanChi = "paid" | "hinhThuc" | "anh" | "vat" | "lan" | "mucVat" | "accountingNote";
 export type GocKhoanChi = Partial<Record<TruongKhoanChi, string>>;
-type DongXungDot = Pick<InputInvoiceRow, "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "accountingNote" | "proofs" | "paymentParts">;
-export const NHAN_TRUONG_KHOAN: Record<TruongKhoanChi, string> = { paid: "Đã chi", hinhThuc: "Hình thức thanh toán", anh: "Ảnh chứng từ", vat: "Hóa đơn VAT", lan: "Các lần chi", accountingNote: "Ghi chú kế toán" };
+type DongXungDot = Pick<InputInvoiceRow, "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "accountingNote" | "proofs" | "paymentParts" | "vatPercent">;
+export const NHAN_TRUONG_KHOAN: Record<TruongKhoanChi, string> = { paid: "Đã chi", hinhThuc: "Hình thức thanh toán", anh: "Ảnh chứng từ", vat: "Hóa đơn VAT", lan: "Các lần chi", mucVat: "Mức VAT", accountingNote: "Ghi chú kế toán" };
 
 /** Giá trị SO SÁNH ĐƯỢC của một ô trên dòng (ảnh: id ảnh hiện tại — thay ảnh là đổi). */
 export function giaTriTruong(r: DongXungDot, t: TruongKhoanChi): string {
@@ -217,6 +220,7 @@ export function giaTriTruong(r: DongXungDot, t: TruongKhoanChi): string {
     case "anh": return String(r.proofs?.find((p) => p.hienTai && p.loai !== "vat")?.id ?? (r.hasPaidProof ? "json-cu" : ""));
     case "vat": return String(r.proofs?.find((p) => p.hienTai && p.loai === "vat")?.id ?? (r.hasVatProof ? "co" : ""));
     case "lan": return chupLan(r);
+    case "mucVat": return String(r.vatPercent ?? "");
     case "accountingNote": return (r.accountingNote ?? "").trim();
   }
 }
@@ -229,6 +233,7 @@ export function xungDotKhoanChi(goc: GocKhoanChi, r: DongXungDot, than: ThanKhoa
   if ("paidProof" in than) ghi.push("anh");
   if ("vatProof" in than) ghi.push("vat");
   if ("paymentParts" in than) ghi.push("lan");
+  if ("vatPercent" in than) ghi.push("mucVat");
   if ("accountingNote" in than) ghi.push("accountingNote");
   return ghi.filter((t) => goc[t] !== undefined && goc[t] !== giaTriTruong(r, t));
 }
@@ -239,6 +244,7 @@ export function moTaXungDot(r: DongXungDot, t: TruongKhoanChi): string {
     : t === "hinhThuc" ? (r.paid ? NHAN_HINH_THUC[hinhThucCua(r) ?? "chuyen-khoan"] : "Chưa chi")
     : t === "anh" ? (r.hasPaidProof ? "ảnh khác" : "đã gỡ ảnh")
     : t === "vat" ? (r.hasVatProof ? "hóa đơn khác" : "đã gỡ hóa đơn")
+    : t === "mucVat" ? `${r.vatPercent ?? "?"}%`
     : t === "lan" ? (r.paymentParts ?? []).map((d, i) => `lần ${i + 1}: ${fmtMoney(d.amount)}`).join(", ") || "(chưa có lần nào)"
     : (r.accountingNote ?? "").trim() ? `“${(r.accountingNote ?? "").trim().slice(0, 80)}${(r.accountingNote ?? "").trim().length > 80 ? "…" : ""}”` : "(trống)";
   return `${NHAN_TRUONG_KHOAN[t]} → ${gt}`;

@@ -89,9 +89,9 @@ export function locHang(rows: InputInvoiceRow[], b: BoLoc, giu: ReadonlySet<stri
 
 type SortKey = "approvedAt" | "amount";
 const SORT_COLS: Record<string, SortKey> = { "Account duyệt": "approvedAt", "Thành tiền": "amount" };
-// 13 cột (chị Lan Anh 2026-12-07 thêm Tên chương trình · Thành tiền có thuế · Duyệt TT). Loại bảng nằm ở dòng phụ của Hạng mục,
+// 13 cột (chị Lan Anh 2026-12-07 thêm Tên dự án · Thành tiền có thuế · Duyệt TT). Loại bảng nằm ở dòng phụ của Hạng mục,
 // Lưu kho ở dòng phụ của Chứng từ. Màn dưới ~1440px cuộn ngang trong khung bảng; cột Kế toán dính phải nên luôn thấy.
-const HEADERS = ["Mã dự án", "Tên chương trình", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Có thuế", "Chứng từ", "Account duyệt", "Duyệt TT", "Kế toán"];
+const HEADERS = ["Mã dự án", "Tên dự án", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Có thuế", "Chứng từ", "Account duyệt", "Duyệt TT", "Kế toán"];
 const LOP_TIEU_DE: Record<string, string> = { "SL": "num", "Đơn giá": "num", "Thành tiền": "num", "Có thuế": "num", "Duyệt TT": "inv-in-dtt", "Kế toán": "inv-in-kt" };
 const GOI_Y_COT: Record<string, string> = {
   "Có thuế": "Thành tiền có thuế, theo loại chứng từ: VAT cộng % VAT của báo giá; HĐNS cộng thuế TNCN; TM không thuế",
@@ -177,6 +177,7 @@ export function InvoicesInPage({ me }: { me: Me }) {
   // Theo QUYỀN, không theo vai (máy chủ kiểm y hệt, theo từng trường của lệnh ghi).
   const canPay = me.permissions.includes("invoice:input:pay");
   const canEdit = me.permissions.includes("invoice:edit");
+  const xemNhanSu = me.permissions.includes("personnel:read:own") || me.permissions.includes("personnel:read:all");
   const { data, isPending, error } = useQuery({ queryKey: ["inputInvoices"], queryFn: api.inputInvoices });
   const [b, setB] = useState<BoLoc>(BO_LOC_RONG);
   const dat = (p: Partial<BoLoc>) => setB((x) => ({ ...x, ...p }));
@@ -374,9 +375,10 @@ export function InvoicesInPage({ me }: { me: Me }) {
                           <td className="num nowrap">{fmtSoLuong(r.quantity)}{r.days != null && r.days > 0 ? <div className="inv-in-sub">× {fmtSoLuong(r.days)} ngày</div> : null}{r.shifts != null && r.shifts > 0 ? <div className="inv-in-sub">× {fmtSoLuong(r.shifts)} ca</div> : null}</td>
                           <td className="num nowrap">{fmtMoney(r.unitPrice)}</td>
                           <td className="num nowrap"><strong>{fmtMoney(r.amount)}</strong></td>
-                          <td className="num nowrap" title={nhanThue(r.chungTu, r.vatPercent ?? VAT_MAC_DINH)}>{r.chungTu ? fmtMoney(tienCoThue(r.amount, r.chungTu, r.vatPercent ?? VAT_MAC_DINH)) : dash}</td>
+                          <td className="num nowrap" title={nhanThue(r.chungTu, r.vatPercent ?? VAT_MAC_DINH)}>{r.chungTu ? fmtMoney(tienCoThue(r.amount, r.chungTu, r.vatPercent ?? VAT_MAC_DINH)) : dash}{r.chungTu === "VAT" && <div className="inv-in-sub">VAT {r.vatPercent ?? VAT_MAC_DINH}%</div>}</td>
                           <td className="inv-in-ct">
                             {r.chungTu ? <span className={`status ${r.chungTu === "VAT" ? "approved" : "pending"}`}>{NHAN_CHUNG_TU[r.chungTu]}</span> : dash}
+                            {r.chungTu === "HDNS" && xemNhanSu && <div className="inv-in-sub"><a href={`#/personnel?q=${encodeURIComponent(r.sheetCode || r.quoteCode)}`} aria-label={`Hồ sơ nhân sự của ${r.sheetCode || r.quoteCode}`}>Hồ sơ nhân sự</a></div>}
                             {r.luuKho ? <div className="inv-in-sub"><span aria-hidden="true">📦</span> Lưu kho</div> : null}
                           </td>
                           <td className="inv-in-duyet nowrap">{fmtDate(r.approvedAt) || dash}{r.approvedByName ? <div className="inv-in-sub">{r.approvedByName}</div> : null}</td>

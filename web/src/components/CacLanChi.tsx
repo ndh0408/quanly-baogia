@@ -145,7 +145,7 @@ export function CacLanChi({ row, nhap, ghiDuoc, themDuoc, dangLuu, onNhap, onNga
           </li>
         ))}
       </ol>
-      {ghiDuoc && themDuoc && <button type="button" className="btn btn-sm lan-chi-them" onClick={() => onNhap((n) => ({ ...n, them: [...(n.them ?? []), lanTrong(row.chungTu)] }))}>+ Thêm lần chi</button>}
+      {ghiDuoc && themDuoc && ds.length + them.length < 200 && <button type="button" className="btn btn-sm lan-chi-them" onClick={() => onNhap((n) => ({ ...n, them: [...(n.them ?? []), lanTrong(row.chungTu)] }))}>+ Thêm lần chi</button>}
     </section>
   );
 }

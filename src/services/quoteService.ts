@@ -1425,7 +1425,9 @@ export async function listInputInvoices(req: Request) {
   // Mới duyệt lên đầu; hàng không có ngày duyệt (dữ liệu cũ, nhóm "Cần chú ý") xuống cuối. Sắp ổn định: cùng ngày giữ
   // thứ tự bảng.
   data.sort((a, b) => (b.approvedAt ? Date.parse(b.approvedAt) : -Infinity) - (a.approvedAt ? Date.parse(a.approvedAt) : -Infinity) || b.quoteId - a.quoteId);
-  return { data, meta: { quotes: ids.length, truncated } };
+  // Người CHỈ có quyền duyệt chi (không có trang của kế toán) nhận đúng việc của mình: các khoản đã có lệnh chi.
+  const xem = can(req.session, P.INVOICE_PAGE) ? data : data.filter((r) => r.paymentParts?.length);
+  return { data: xem, meta: { quotes: ids.length, truncated } };
 }
 
 /** GET ONE — báo giá đầy đủ (QUOTE_INCLUDE) + 403 nếu không được read. Route present. */

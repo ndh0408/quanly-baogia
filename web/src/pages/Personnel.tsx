@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { api, ApiError, type Me, type Personnel, type Summary, type Employee, type Project } from "../lib/api";
+import { api, ApiError, type HangHdns, type HangNghiemThu, type Me, type Personnel, type Summary, type Employee, type Project } from "../lib/api";
+import { BangNghiemThu } from "../components/BangNghiemThu";
+import { HdnsCho } from "../components/HdnsCho";
+import { goiYHoSo, hangCoNoiDung } from "../lib/nghiemThu";
+import { taiTep } from "../lib/taiTep";
 import { INPUT_FIELDS, FIELD_BY_KEY, GROUPS, TABLE_COLS, SORTABLE, statusClass, type FieldSource, type FieldEdit } from "../lib/fields";
 import { EMP_FIELDS } from "./Employees";
 import { useDebouncedValue } from "../lib/query";
@@ -33,6 +37,16 @@ export function PersonnelPage({ me, query, onQuery }: { me: Me; query: string; o
   const [sort, setSort] = useState("createdAt");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [editing, setEditing] = useState<Personnel | null | undefined>(undefined);
+  const [tuHdns, setTuHdns] = useState<HangHdns | undefined>(undefined);   // hàng HĐNS đang lập hồ sơ (điền sẵn vào form thêm mới)
+
+  // "#/personnel?q=<mã dự án>" — nút "Hồ sơ nhân sự" ở trang Hóa đơn đầu vào. Đọc MỘT lần rồi gỡ khỏi thanh địa chỉ.
+  useEffect(() => {
+    const q = new URLSearchParams(location.hash.split("?")[1] ?? "").get("q");
+    if (!q) return;
+    onQuery?.(q);
+    history.replaceState(null, "", "#/personnel");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ lúc mở trang
+  }, []);
 
   const canCreate = me.permissions.includes("personnel:create");
   // NGUYÊN TỬ: sửa / xóa RIÊNG (trước gộp "manage").
@@ -100,31 +114,8 @@ export function PersonnelPage({ me, query, onQuery }: { me: Me; query: string; o
   // Tải HỢP ĐỒNG DỊCH VỤ (.docx) sinh từ mẫu công ty + dữ liệu hồ sơ. Fetch (không mở tab)
   // để hồ sơ thiếu dữ liệu còn hiện được thông báo lỗi rõ ràng từ server.
   const downloadContract = async (r: Personnel) => {
-    try {
-      const res = await fetch(`/api/personnel/${r.id}/contract`, { credentials: "same-origin" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        toast((body as { error?: string } | null)?.error || "Không tải được hợp đồng", "error");
-        return;
-      }
-      // Cùng ba chốt mà `taiVe` ở web/src/lib/exportQuote.ts đã vá — đường này bị bỏ sót:
-      //  1. PHẢI gắn <a> vào DOM trước khi click: thẻ rời không kích hoạt tải trên Firefox.
-      //  2. Gỡ ở TICK SAU, không cùng tick với click() — gỡ ngay từng làm WebKit/Safari huỷ lượt
-      //     tải vừa bấm (bấm xong không có gì xảy ra, cũng không có lỗi).
-      //  3. `revokeObjectURL` phải HOÃN: thu hồi ngay trong cùng tick là rút URL khỏi tay trình
-      //     duyệt trước khi nó kịp đọc xong blob → file .docx tải hỏng/không tải được.
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `HD DV - ${r.fullName || r.id}.docx`;
-      a.rel = "noopener";
-      a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => a.remove(), 0);
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch { toast("Không tải được hợp đồng", "error"); }
+    try { await taiTep(`/api/personnel/${r.id}/contract`, `HD DV - ${r.fullName || r.id}.docx`); }
+    catch (ex) { toast(ex instanceof Error && ex.message ? ex.message : "Không tải được hợp đồng", "error"); }
   };
 
   // ADMIN bấm cột "Xác nhận (C.Hồng)" → xác nhận đã ký / bỏ (lưu ngày hôm nay).
@@ -278,6 +269,8 @@ export function PersonnelPage({ me, query, onQuery }: { me: Me; query: string; o
 
       {err && <div className="err">⚠ {err} <button className="btn btn-sm" onClick={() => refetch()}>Thử lại</button></div>}
 
+      <HdnsCho q={debouncedQ} onLap={canCreate ? (h) => { setTuHdns(h); setEditing(null); } : undefined} />
+
       {loading ? (
         <div className="skeleton-wrap">{Array.from({ length: 6 }).map((_, i) => <div className="skeleton-row" key={i} />)}</div>
       ) : rows.length === 0 ? (
@@ -412,9 +405,10 @@ export function PersonnelPage({ me, query, onQuery }: { me: Me; query: string; o
       {editing !== undefined && (
         <RecordForm
           rec={editing}
+          tuHdns={editing === null ? tuHdns : undefined}
           readOnly={editing !== null && !canEditRow(editing)}
-          onClose={() => setEditing(undefined)}
-          onSaved={() => { setEditing(undefined); reload(); }}
+          onClose={() => { setEditing(undefined); setTuHdns(undefined); }}
+          onSaved={() => { setEditing(undefined); setTuHdns(undefined); reload(); }}
         />
       )}
 
@@ -534,9 +528,10 @@ export function PaymentDialog({ rec, onClose, onDone, onLoi }: { rec: Personnel;
   );
 }
 
-function RecordForm({ rec, readOnly: readOnlyTheoQuyen, onClose, onSaved }: {
-  rec: Personnel | null; readOnly: boolean; onClose: () => void; onSaved: () => void;
+function RecordForm({ rec, tuHdns, readOnly: readOnlyTheoQuyen, onClose, onSaved }: {
+  rec: Personnel | null; tuHdns?: HangHdns; readOnly: boolean; onClose: () => void; onSaved: () => void;
 }) {
+  const [goiY] = useState(() => (tuHdns && !rec ? goiYHoSo(tuHdns) : null));   // điền sẵn từ hàng HĐNS của báo giá
   // Hồ sơ có bản mã PII hỏng (piiLoi — lương/CCCD/STK tới đây = null) chỉ được XEM, cùng nếp EmployeeForm:
   // gửi lại form là gửi ba ô trống đè lên bản mã (máy chủ chặn 409; đây là lớp thứ hai để người dùng hiểu vì sao).
   const readOnly = readOnlyTheoQuyen || !!rec?.piiLoi;
@@ -546,8 +541,9 @@ function RecordForm({ rec, readOnly: readOnlyTheoQuyen, onClose, onSaved }: {
       const v = rec ? rec[f.key] : "";
       init[f.key] = f.type === "date" ? toInputDate(v) : v == null ? "" : String(v);
     }
-    return init;
+    return { ...init, ...goiY?.form };
   };
+  const [nghiemThu, setNghiemThu] = useState<HangNghiemThu[]>(() => (rec ? (rec.acceptanceItems as HangNghiemThu[] | null) ?? [] : goiY?.nghiemThu ?? []));
   const [form, setForm] = useState<Record<string, string>>(buildInitial);
   const [err, setErr] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -573,9 +569,11 @@ function RecordForm({ rec, readOnly: readOnlyTheoQuyen, onClose, onSaved }: {
   const save = async () => {
     setErr(""); setFieldErrors({}); setSaving(true);
     try {
-      if (rec) await api.updatePersonnel(rec.id, form);
-      else await api.createPersonnel(form);
-      toast(rec ? "Đã lưu thay đổi" : "Đã thêm hồ sơ", "success");
+      const gui = { ...form, acceptanceItems: nghiemThu.filter(hangCoNoiDung) };
+      const kq = rec ? await api.updatePersonnel(rec.id, gui)
+        : await api.createPersonnel(tuHdns?.rid ? { ...gui, source: { quoteId: tuHdns.quoteId, side: tuHdns.side, rid: tuHdns.rid } } : gui);
+      const soMoi = !form.laborContractNo.trim() && kq?.laborContractNo ? ` — số hợp đồng ${String(kq.laborContractNo)}` : "";
+      toast((rec ? "Đã lưu thay đổi" : "Đã thêm hồ sơ") + soMoi, "success");
       onSaved();
     } catch (ex) {
       const fe = fieldErrorsFrom(ex);
@@ -601,6 +599,7 @@ function RecordForm({ rec, readOnly: readOnlyTheoQuyen, onClose, onSaved }: {
               sơ tạm chỉ xem được để khỏi xoá mất dữ liệu — báo quản trị khôi phục khoá rồi sửa lại.
             </div>
           ) : null}
+          {tuHdns && <p className="hdns-nguon">Lập từ hàng HĐNS: <b>{tuHdns.name}</b> — {fmtMoney(tuHdns.amount)} đ{tuHdns.soHoSo ? ` (đã có ${tuHdns.soHoSo} hồ sơ, còn ${fmtMoney(tuHdns.conLai)} đ)` : ""}. Các ô dưới đã điền sẵn, sửa lại được.</p>}
           {/* Chọn DỰ ÁN (BẮT BUỘC) — hiện cả khi tạo/sửa/xem. Chọn xong hiện "✓ đã chọn"; KHÔNG hiện ô riêng cho Tên/Mã dự án·Account·CTY (tự điền ngầm). */}
           <ProjectPicker
             selected={{ projectCode: form.projectCode, projectName: form.projectName, accountName: form.accountName, company: form.company }}
@@ -649,6 +648,7 @@ function RecordForm({ rec, readOnly: readOnlyTheoQuyen, onClose, onSaved }: {
                       ) : (
                         <input
                           ref={isFirst ? firstRef : undefined}
+                          name={f.key} autoComplete="off"
                           type={f.type === "date" ? "date" : isMoney ? "number" : "text"}
                           placeholder={f.ph}
                           {...(isMoney ? { min: "0", step: "1000", inputMode: "numeric" as const } : {})}
@@ -663,6 +663,9 @@ function RecordForm({ rec, readOnly: readOnlyTheoQuyen, onClose, onSaved }: {
               </div>
             </fieldset>
           ))}
+          <BangNghiemThu ds={nghiemThu} luong={Number(form.salary) || 0} readOnly={readOnly} loi={fieldErrors.acceptanceItems}
+                         onDoi={(ds) => { dirty.current = true; setNghiemThu(ds); setFieldErrors((fe) => (fe.acceptanceItems ? { ...fe, acceptanceItems: "" } : fe)); }}
+                         onLayTong={(tong) => set("salary", String(tong))} />
         </div>
         {err && <div className="err">⚠ {err}</div>}
         <div className="modal-foot">

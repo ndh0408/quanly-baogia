@@ -54,13 +54,13 @@ function tienHang(it: ItemK, usesDays?: boolean, usesShifts?: boolean): number {
  * màn soạn. Số đổ sang Quản lý dự án vẫn là `extraTableSum` (chỉ hàng đã duyệt). `coThue`: cộng thuế theo loại chứng từ,
  * hàng chưa chọn chứng từ thì cộng đúng thành tiền.
  */
-export function tongMoiHang(t: ExtraTable, usesDays?: boolean, usesShifts?: boolean, vatPercent: number = VAT_MAC_DINH): { tong: number; coThue: number } {
+export function tongMoiHang(t: ExtraTable, usesDays?: boolean, usesShifts?: boolean, vatPercent: number = VAT_MAC_DINH, mucVat: Record<string, number> = {}): { tong: number; coThue: number } {
   let tong = 0, coThue = 0;
   for (const it of t?.items || []) {
     if (it.kind === "section" || it.kind === "subsection" || it.kind === "info") continue;
     const tien = tienHang(it, usesDays, usesShifts);
     tong += tien;
-    coThue += tienCoThue(tien, (it as unknown as Record<string, unknown>).chungTu, vatPercent) ?? tien;
+    coThue += tienCoThue(tien, (it as unknown as Record<string, unknown>).chungTu, mucVat[String((it as { rid?: unknown }).rid ?? "")] ?? vatPercent) ?? tien;
   }
   return { tong, coThue };
 }
@@ -334,7 +334,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                       moCotNoiBoKhiKhoa={moCotNoiBo}
                       payCol={t.category === "hcm" || t.category === "khach"} daChi={daChi}
                       groupSubtotal={!!t.groupSubtotal} onGroupSubtotal={(v) => { t.groupSubtotal = v; onChange(); }} onChange={onChange}
-                      vatPercent={vatPercent} dongTong={tongMoiHang(t, usesDays, usesShifts, vatPercent)}
+                      vatPercent={vatPercent} dongTong={tongMoiHang(t, usesDays, usesShifts, vatPercent, daChi?.mucVat)}
                       sheetTotalLine={false} />
                   </div>
                 )}
