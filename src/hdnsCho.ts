@@ -99,3 +99,9 @@ export function hangHdnsCuaBaoGia(p: {
 
 /** Còn phải lập hồ sơ: chưa có hồ sơ nào, hoặc tổng lương các hồ sơ đã lập còn thấp hơn số tiền của hàng (quá 1 đồng). */
 export const conChoHoSo = (h: HangHdns) => h.soHoSo === 0 || h.conLai > 1;
+
+/**
+ * Như trên, cho người KHÔNG được đọc hết các hồ sơ của hàng. Quyết định chỉ dựa trên số hồ sơ, số lượng người và lương trong hồ sơ
+ * của chính họ (`luongCuaToi`): dùng tổng thật thì họ sửa lương hồ sơ mình rồi xem lúc nào hàng biến mất là dò ra lương người khác.
+ */
+export const conChoKhiAnLuong = (h: HangHdns, luongCuaToi: number) => h.soHoSo < Math.max(1, Math.ceil(h.quantity)) && h.amount - luongCuaToi > 1;

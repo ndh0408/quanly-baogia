@@ -488,7 +488,8 @@ Hóa đơn đầu ra: liệt kê mọi **hàng bảng nội bộ ĐÃ DUYỆT** 
   Hàng cũ trùng mã nội bộ chỉ xem cho tới lần Lưu báo giá kế (máy tách mã, mỗi hàng giữ cờ của chính nó); hàng
   cũ đã trả mà THIẾU mã thì báo giá đó không Lưu được cho tới khi quản trị chạy công cụ chuẩn hoá mã
   (`backfillKhoanChi --sua-rid` — DISASTER_RECOVERY.md).
-- Số tiền của hàng đã chi bị đổi **sau** khi chi (chỉ người có quyền tích làm được) → trang báo "Số tiền đã
+- Số tiền của hàng đã chi bị đổi **sau** khi chi (chỉ người có quyền tích làm được), hoặc số phải trả gồm thuế đổi vì báo giá đổi
+  % VAT / hàng đổi chứng từ (khoản đóng từ 2026-12-22) → trang báo "Số tiền đã
   đổi sau khi chi", kế toán đối chiếu rồi bấm "Xác nhận số tiền hiện tại".
 - Duyệt, bỏ duyệt, đổi chứng từ vẫn làm ở màn soạn báo giá. Tiền tính bằng ĐÚNG `extraTableSum` ở máy chủ
   (`src/inputInvoices.ts`) — trang không tự cộng lại.

@@ -174,6 +174,9 @@ describe("nhãn + luật hiển thị", () => {
   it("huy hiệu ⚠: trạng thái hàng khác bình thường, hoặc số tiền đổi sau khi chi (nêu cả hai con số)", () => {
     expect(canhBaoKhoan({ trangThaiHang: "binh-thuong", tienDoi: false, paidAmount: null, amount: 1000 })).toEqual([]);
     expect(canhBaoKhoan({ trangThaiHang: "chua-duyet", tienDoi: false, paidAmount: null, amount: 1000 })).toEqual(["Hàng chưa duyệt / đã bị bỏ duyệt"]);
+    expect(canhBaoKhoan({ trangThaiHang: "binh-thuong", tienDoi: true, thueDoi: { lucChi: 1_080_000, hienTai: 1_100_000 }, paidAmount: 1000000, amount: 1000000 }))
+      .toEqual(["Số phải trả gồm thuế đã đổi sau khi chi: lúc chi 1.080.000 — hiện 1.100.000"]);
+    expect(giaTriTruong({ vatPercent: 8, vatRieng: true } as never, "mucVat")).not.toBe(giaTriTruong({ vatPercent: 8, vatRieng: false } as never, "mucVat"));
     expect(canhBaoKhoan({ trangThaiHang: "binh-thuong", tienDoi: true, paidAmount: 1000000, amount: 1200000 }))
       .toEqual(["Số tiền đã đổi sau khi chi: đã chi 1.000.000 — hiện 1.200.000"]);
   });

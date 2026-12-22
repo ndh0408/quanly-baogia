@@ -50,7 +50,7 @@ import { hangHoaDonDauVao, hangKhoanBaoGiaDaXoa, type HangDauVao } from "../inpu
 // import ngược vào tệp này [K4]. Export lại: listProjects / gdprService vẫn gọi qua đây như trước.
 import { bangNoiBoTheoSheet, bangHnTheoBaoGia } from "../bangNoiBoSql.js";
 export { bangNoiBoTheoSheet, bangHnTheoBaoGia };
-import { bangCuaSheets, hangCuaPhia, tapDaChi, hangDaChiBiMat, tachRidTrung, loiHangDaChi, loiCoMa, chuanHoaRidTrung, hangVetThieuRid, loiVetThieuRid, sapTheoThuTu } from "../khoanChi.js";
+import { anLichSuChungTu, bangCuaSheets, hangCuaPhia, tapDaChi, hangDaChiBiMat, tachRidTrung, loiHangDaChi, loiCoMa, chuanHoaRidTrung, hangVetThieuRid, loiVetThieuRid, sapTheoThuTu } from "../khoanChi.js";
 import { docKhoanChiTrongTx, docKhoanChiTheoBaoGia, docAnhTheoKhoan, phuKeToanDanhSach, khoanDaChiCuaBaoGia } from "./inputInvoiceService.js";
 
 /**
@@ -1426,8 +1426,7 @@ export async function listInputInvoices(req: Request) {
   // thứ tự bảng.
   data.sort((a, b) => (b.approvedAt ? Date.parse(b.approvedAt) : -Infinity) - (a.approvedAt ? Date.parse(a.approvedAt) : -Infinity) || b.quoteId - a.quoteId);
   // Người CHỈ có quyền duyệt chi (không có trang của kế toán) nhận đúng việc của mình: các khoản đã có lệnh chi.
-  // Lịch sử ảnh chứng từ / hóa đơn VAT là việc của kế toán: trang Duyệt chi không dùng nên không gửi (ghi chú KT thì có hiện).
-  const xem = can(req.session, P.INVOICE_PAGE) ? data : data.filter((r) => r.paymentParts?.length).map((r) => ({ ...r, proofs: [], vatProofAt: null, vatProofByName: null }));
+  const xem = can(req.session, P.INVOICE_PAGE) ? data : data.filter((r) => r.paymentParts?.length).map(anLichSuChungTu);
   return { data: xem, meta: { quotes: ids.length, truncated } };
 }
 

@@ -77,12 +77,18 @@ export function lyDoKhongTich(r: Pick<InputInvoiceRow, "paid" | "trangThaiHang">
 }
 
 /** Lý do gắn huy hiệu ⚠ ở ô "Kế toán" — rỗng = không gắn. */
-export function canhBaoKhoan(r: Pick<InputInvoiceRow, "trangThaiHang" | "tienDoi" | "paidAmount" | "amount">): string[] {
+export function canhBaoKhoan(r: Pick<InputInvoiceRow, "trangThaiHang" | "tienDoi" | "thueDoi" | "paidAmount" | "amount">): string[] {
   const ds: string[] = [];
   if (r.trangThaiHang !== "binh-thuong") ds.push(nhanTrangThaiHang(r.trangThaiHang));
-  if (r.tienDoi) ds.push(`Số tiền đã đổi sau khi chi: đã chi ${fmtMoney(r.paidAmount)} — hiện ${fmtMoney(r.amount)}`);
+  if (r.tienDoi) ds.push(nhanTienDoi(r));
   return ds;
 }
+
+/** Câu báo số tiền đổi sau khi chi. Tiền hàng y nguyên mà chỉ phần thuế đổi thì nêu số GỒM THUẾ (nêu tiền hàng là in hai số giống nhau). */
+export const nhanTienDoi = (r: Pick<InputInvoiceRow, "thueDoi" | "paidAmount" | "amount">): string =>
+  r.thueDoi && (r.paidAmount == null || r.paidAmount === r.amount)
+    ? `Số phải trả gồm thuế đã đổi sau khi chi: lúc chi ${fmtMoney(r.thueDoi.lucChi)} — hiện ${fmtMoney(r.thueDoi.hienTai)}`
+    : `Số tiền đã đổi sau khi chi: đã chi ${fmtMoney(r.paidAmount)} — hiện ${fmtMoney(r.amount)}`;
 
 /** Lý do một ảnh rời khỏi khoản (ảnh KHÔNG bao giờ bị xoá — chỉ rút vào lịch sử). */
 export const NHAN_LY_DO_RUT: Record<string, string> = { thay: "đã thay bằng ảnh mới", "go-anh": "đã gỡ", "bo-danh-dau": "rút khi bỏ đánh dấu" };
@@ -209,7 +215,7 @@ export function thanKhoanChi(r: DongKhoanChi, n: NhapKhoanChi, q: QuyenKhoanChi)
 // mỗi ô lúc BẮT ĐẦU sửa ô đó; lúc Lưu, ô nào sắp ghi mà dòng hiện tại đã khác bản chụp → hỏi trước khi ghi đè.
 export type TruongKhoanChi = "paid" | "hinhThuc" | "anh" | "vat" | "lan" | "mucVat" | "accountingNote";
 export type GocKhoanChi = Partial<Record<TruongKhoanChi, string>>;
-type DongXungDot = Pick<InputInvoiceRow, "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "accountingNote" | "proofs" | "paymentParts" | "vatPercent">;
+type DongXungDot = Pick<InputInvoiceRow, "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "accountingNote" | "proofs" | "paymentParts" | "vatPercent" | "vatRieng">;
 export const NHAN_TRUONG_KHOAN: Record<TruongKhoanChi, string> = { paid: "Đã chi", hinhThuc: "Hình thức thanh toán", anh: "Ảnh chứng từ", vat: "Hóa đơn VAT", lan: "Các lần chi", mucVat: "Mức VAT", accountingNote: "Ghi chú kế toán" };
 
 /** Giá trị SO SÁNH ĐƯỢC của một ô trên dòng (ảnh: id ảnh hiện tại — thay ảnh là đổi). */
@@ -220,7 +226,7 @@ export function giaTriTruong(r: DongXungDot, t: TruongKhoanChi): string {
     case "anh": return String(r.proofs?.find((p) => p.hienTai && p.loai !== "vat")?.id ?? (r.hasPaidProof ? "json-cu" : ""));
     case "vat": return String(r.proofs?.find((p) => p.hienTai && p.loai === "vat")?.id ?? (r.hasVatProof ? "co" : ""));
     case "lan": return chupLan(r);
-    case "mucVat": return String(r.vatPercent ?? "");
+    case "mucVat": return `${r.vatRieng ? "rieng" : "bao-gia"}:${r.vatPercent ?? ""}`;   // ghim 8% và theo báo giá 8% là hai lựa chọn khác nhau
     case "accountingNote": return (r.accountingNote ?? "").trim();
   }
 }

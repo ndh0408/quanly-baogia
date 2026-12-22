@@ -6,7 +6,7 @@ import { TaiPdf } from "./XemChungTu";
 import { CHUNG_TU, dangGoIME } from "../lib/gridShared";
 import { fmtMoney, fmtDate, fmtDateTime } from "../lib/format";
 import {
-  LOAI_BANG, NHAN_HINH_THUC, NHAN_LY_DO_RUT, anhHienDuoc, laPdfDataUrl, fmtNgayThuan, fmtSoLuong, giaTriTruong, hinhThucCua,
+  LOAI_BANG, NHAN_HINH_THUC, NHAN_LY_DO_RUT, anhHienDuoc, laPdfDataUrl, fmtNgayThuan, fmtSoLuong, giaTriTruong, hinhThucCua, nhanTienDoi,
   lyDoKhongTich, moTaXungDot, nhanTrangThaiHang, tenBangRieng, thanKhoanChi, xungDotKhoanChi, type GocKhoanChi, type NhapKhoanChi, type TruongKhoanChi,
 } from "../lib/khoanChi";
 import { cacLan, chiTuTruoc, coLenhMoi, congCua, lanGoDo, ngayTraGanNhat, phaiTraCua, type NhapLan } from "../lib/lanChi";
@@ -409,7 +409,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
 
           {row.paid && row.tienDoi && (
             <div className="inv-in-warn" role="status">
-              ⚠ Số tiền đã đổi sau khi chi: đã chi {fmtMoney(row.paidAmount)} — hiện {fmtMoney(row.amount)}.
+              ⚠ {nhanTienDoi(row)}.
               {canPay && paid && ghiDuoc && (
                 <label className="inv-in-hop-tick">
                   <input type="checkbox" name="xacNhanTien" checked={!!nhap.xacNhanTien}

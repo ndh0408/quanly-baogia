@@ -16,6 +16,7 @@ import { extraTableSum } from "./quoteUtils.js";
 import { httpError } from "./httpError.js";
 import { laNgayLich, homNayVN } from "./vnTime.js";
 import { thueSuatVat } from "../shared/thue-chi.js";
+import { tongPhaiTra } from "../shared/lan-chi.js";
 
 /**
  * PHÍA của một hàng: "sheet" = Chi phí HCM + Phí khách hàng của MỌI trang (`QuoteSheet.extraTables`), "hn" = bảng Hà
@@ -453,6 +454,8 @@ export type AnhChupHang = {
   amount: number;
   category: string | null;
   tableName: string | null;
+  /** CHỈ ở `paidSnapshot`, từ 2026-12-22: số phải trả GỒM THUẾ lúc đóng khoản. Vắng = khoản đóng trước đó, không biết. */
+  phaiTra?: number;
 };
 
 /**
@@ -682,6 +685,8 @@ export type KhoanChiDto = {
   paidAmount: number | null;
   /** Đã chi mà số tiền hiện tại khác số lúc tích — "Số tiền đã đổi sau khi chi". */
   tienDoi: boolean;
+  /** Số phải trả gồm thuế đã khác lúc đóng khoản (báo giá đổi % VAT, hàng đổi chứng từ) — kèm `tienDoi`. null: không khác, không biết. */
+  thueDoi: { lucChi: number; hienTai: number } | null;
   /** % VAT đang áp cho khoản (mức kế toán chọn, chưa chọn thì theo báo giá). */
   vatPercent: number;
   /** `vatPercent` là mức kế toán chọn riêng cho khoản (false: đang theo báo giá) + mức của báo giá. */
@@ -721,6 +726,10 @@ export function dtoKhoanChi(p: {
   const lanChi = docLanChi(entry?.paymentParts);
   const vatId = entry?.currentVatProofId ?? null;
   const vat = vatId != null ? (p.anh ?? []).find((a) => a.id === vatId) : undefined;
+  const vatPercent = thueSuatVat(entry?.vatPercent, p.vatBaoGia);
+  const phaiTraLucChi = tt.paid ? docAnhChup(entry?.paidSnapshot)?.phaiTra : undefined;
+  const phaiTraNay = p.tienHienTai != null && p.itJson ? tongPhaiTra(p.tienHienTai, p.itJson.chungTu, vatPercent) : null;
+  const thueDoi = phaiTraLucChi != null && phaiTraNay != null && phaiTraLucChi !== phaiTraNay ? { lucChi: phaiTraLucChi, hienTai: phaiTraNay } : null;
   return {
     key: khoaDongDauVao(quoteId, side, rid),
     quoteId,
@@ -750,8 +759,9 @@ export function dtoKhoanChi(p: {
         mime: a.mime ?? null,
       })),
     paidAmount,
-    tienDoi: tt.paid && paidAmount != null && p.tienHienTai != null && paidAmount !== p.tienHienTai,
-    vatPercent: thueSuatVat(entry?.vatPercent, p.vatBaoGia),
+    tienDoi: tt.paid && ((paidAmount != null && p.tienHienTai != null && paidAmount !== p.tienHienTai) || thueDoi != null),
+    thueDoi,
+    vatPercent,
     vatRieng: entry?.vatPercent != null,
     vatBaoGia: thueSuatVat(null, p.vatBaoGia),
     invoiceDate: entry ? ngayRaChuoi(entry.invoiceDate) : null,
@@ -777,5 +787,12 @@ export function docAnhChup(v: unknown): AnhChupHang | null {
     amount: Number(v.amount) || 0,
     category: chu(v.category),
     tableName: chu(v.tableName),
+    ...(v.phaiTra != null && Number.isFinite(Number(v.phaiTra)) ? { phaiTra: Number(v.phaiTra) } : {}),
   };
 }
+
+/**
+ * Lịch sử ảnh chứng từ / hóa đơn VAT là việc của kế toán: người CHỈ có quyền duyệt chi không nhận, ở danh sách lẫn ở phản hồi duyệt
+ * (trang Duyệt chi không dùng tới; ghi chú kế toán thì có hiện nên vẫn gửi).
+ */
+export const anLichSuChungTu = <T extends Pick<KhoanChiDto, "proofs" | "vatProofAt" | "vatProofByName">>(d: T): T => ({ ...d, proofs: [], vatProofAt: null, vatProofByName: null });

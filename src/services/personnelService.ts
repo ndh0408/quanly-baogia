@@ -12,7 +12,7 @@ import { normalizeSearch, searchTextFilter } from "../searchText.js";
 import { buildContractDocx, type HangNghiemThu } from "./contractDocx.js";
 import { capSoTheoThang, congTyTheoTen, KHUON_SO_THANG } from "../soChungTu.js";
 import { bangNoiBoTheoSheet, bangHnTheoBaoGia } from "../bangNoiBoSql.js";
-import { hangHdnsCuaBaoGia, conChoHoSo, khoaNguonHdns, type HangHdns } from "../hdnsCho.js";
+import { hangHdnsCuaBaoGia, conChoHoSo, conChoKhiAnLuong, khoaNguonHdns, type HangHdns } from "../hdnsCho.js";
 import { dsMauBangNoiBo, type MauBangNoiBo } from "../quoteUtils.js";
 import { storeProof, removeProof, readProofDataUrl } from "../paymentProof.js";
 import { encodePiiForWrite, decodePiiOnRead, decodePiiList, idCardLookupWhere, isPiiEncryptionEnabled } from "../piiFields.js";
@@ -328,20 +328,23 @@ async function hangChoTheoLo(ids: number[], dsMau: MauBangNoiBo[], chiCua: numbe
     prisma.personnelRecord.findMany({ where: { sourceQuoteId: { in: ids } }, select: { id: true, createdById: true, sourceQuoteId: true, sourceSide: true, sourceRid: true, salary: true, salaryEnc: true } }),
   ]);
   // Lương đã mã hoá: cộng trên giá trị ĐÃ GIẢI MÃ (cùng lý do với tổng lương ở listPersonnel).
-  const daLap = new Map<string, { so: number; tong: number }>(), coNguoiKhac = new Set<string>();
+  const daLap = new Map<string, { so: number; tong: number }>(), coNguoiKhac = new Set<string>(), cuaToi = new Map<string, number>();
   for (const r of decodePiiList("PersonnelRecord", daCo as any[]) as any[]) {
     const k = khoaNguonHdns(r.sourceQuoteId, r.sourceSide, r.sourceRid);
     const cu = daLap.get(k) ?? { so: 0, tong: 0 };
     daLap.set(k, { so: cu.so + 1, tong: cu.tong + (Number(r.salary) || 0) });
     if (chiCua != null && r.createdById !== chiCua) coNguoiKhac.add(k);
+    else cuaToi.set(k, (cuaToi.get(k) ?? 0) + (Number(r.salary) || 0));
   }
   const theoId = new Map(quotes.map((q) => [q.id, q]));
   return ids.flatMap((id) => {
     const quote = theoId.get(id);
     if (!quote) return [];
     const sheetTables = bangSheet.filter((s) => s.quoteId === id).sort((a, b) => a.order - b.order || a.sheetId - b.sheetId);
-    return hangHdnsCuaBaoGia({ quote, sheetTables, bangHn: bangHn.get(id) ?? [], dsMau, daLap }).filter(conChoHoSo)
-      .map((h) => (coNguoiKhac.has(h.key) ? { ...h, conLai: h.amount, conLaiAn: true } : h));
+    return hangHdnsCuaBaoGia({ quote, sheetTables, bangHn: bangHn.get(id) ?? [], dsMau, daLap }).flatMap((h) => {
+      if (!coNguoiKhac.has(h.key)) return conChoHoSo(h) ? [h] : [];
+      return conChoKhiAnLuong(h, cuaToi.get(h.key) ?? 0) ? [{ ...h, conLai: h.amount, conLaiAn: true }] : [];
+    });
   });
 }
 
@@ -414,10 +417,13 @@ export async function updatePersonnel(req: Request) {
       throw httpError(409, "Hồ sơ này có CCCD/số tài khoản/lương đã mã hoá nhưng KHÔNG giải mã được (sai hoặc thiếu khoá) — không sửa được để khỏi xoá mất dữ liệu. Báo quản trị khôi phục khoá.");
     }
     const merged = { ...cu, ...req.body };
+    // Chuyển hồ sơ sang dự án khác: nó thôi là hồ sơ của hàng HĐNS cũ — giữ liên kết thì lương dự án này vẫn trừ vào hàng của dự án kia.
+    const ma = (v: unknown) => String(v ?? "").trim();
+    const roiNguon = cu.sourceQuoteId != null && ma(merged.projectCode) !== ma(cu.projectCode);
     const so = await soHopDong(merged, { id, laborContractNo: cu.laborContractNo ?? null }, tx);
     return tx.personnelRecord.update({
       where: { id },
-      data: encodePiiForWrite("PersonnelRecord", { ...banGhiTuThan(req.body), ...(so ? { laborContractNo: so } : {}), searchText: personnelSearchText(merged) }) as any,
+      data: encodePiiForWrite("PersonnelRecord", { ...banGhiTuThan(req.body), ...(so ? { laborContractNo: so } : {}), ...(roiNguon ? { sourceQuoteId: null, sourceSide: null, sourceRid: null } : {}), searchText: personnelSearchText(merged) }) as any,
       include: ownerSelect,
     });
   });

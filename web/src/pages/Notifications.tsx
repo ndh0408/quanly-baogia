@@ -14,15 +14,15 @@ const RESOURCE_LABEL: Record<string, string> = {
 };
 // ĐÍCH của một thông báo. Máy chủ gửi `link` ("#/duyet-chi", "/#/quotes/5"…): đi đúng chỗ đó — trước đây trang này bỏ qua `link`
 // và luôn mở báo giá, nên người CHỈ có quyền duyệt chi bấm "Lệnh chi chờ duyệt" là gặp trang không có quyền. Chỉ nhận đường dẫn
-// trong app (#/…); thông báo cũ không có link thì suy từ báo giá như trước.
+// trong app (#/…); CHỈ thông báo cũ không có link mới suy từ báo giá — có link mà lạ thì không đoán.
 const NHAN_DICH: [RegExp, string, string][] = [
-  [/^#\/duyet-chi/, "Mở Duyệt chi", "Duyệt chi"],
-  [/^#\/invoices-in/, "Mở Hóa đơn đầu vào", "Hóa đơn đầu vào"],
-  [/^#\/quotes\/\d+/, "Mở báo giá", "Báo giá"],
+  [/^#\/duyet-chi$/, "Mở Duyệt chi", "Duyệt chi"],
+  [/^#\/invoices-in$/, "Mở Hóa đơn đầu vào", "Hóa đơn đầu vào"],
+  [/^#\/quotes\/[1-9]\d*$/, "Mở báo giá", "Báo giá"],
 ];
 function dichThongBao(n: Notif): { hash: string; nhan: string; the: string } | null {
   const link = (n.link || "").replace(/^\//, "");
-  const hash = /^#\/[\w\-/]+$/.test(link) ? link : n.resource === "quote" && n.resourceId ? `#/quotes/${n.resourceId}` : "";
+  const hash = link || (n.resource === "quote" && n.resourceId ? `#/quotes/${n.resourceId}` : "");
   const m = NHAN_DICH.find(([re]) => re.test(hash));
   return m ? { hash, nhan: m[1], the: m[2] } : null;
 }

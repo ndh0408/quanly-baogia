@@ -31,7 +31,7 @@ import { bangNoiBoTheoSheet, bangHnTheoBaoGia } from "../bangNoiBoSql.js";
 import { dsMauBangNoiBo, bangNoiBoCoNgay, bangNoiBoCoCa, type MauBangNoiBo } from "../quoteUtils.js";
 import { daDuyetHangHn } from "../hnDuyetHang.js";
 import {
-  khoaKhoanChi,
+  anLichSuChungTu, khoaKhoanChi,
   hangCuaPhia,
   chupHang,
   phuKeToan,
@@ -510,6 +510,8 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
       if (coMoi && !hang) throw loiCoMa(409, "hang-khong-con", "Dòng này không còn trong báo giá — không ghi thêm lần chi được nữa.");
       if (coMoi && !duDieuKien) throw loiCoMa(409, "hang-chua-duyet", "Dòng này chưa được account duyệt — chưa ghi lần chi được.");
     }
+    /** Ảnh chụp lúc ĐÓNG khoản: hàng + số phải trả gồm thuế, để báo giá đổi % VAT về sau thì trang còn báo "số tiền đã đổi". */
+    const chupDaChi = () => ({ ...chupHang(hang!, coNgay, side, coCa), ...(phaiTra != null ? { phaiTra } : {}) }) as Prisma.InputJsonValue;
     let paidSau = e.paid;
     let proofSau = e.currentProofId;
     let doiTich = false;
@@ -535,11 +537,11 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
         Object.assign(data, { paid: true, paidAt: now, paidById: uid, paidByName: toi, paidMethod: b.paidMethod ?? (lanSau.filter((d) => d.chiLuc).at(-1)?.method === "tien-mat" ? "tien-mat" : null) });
         paidSau = true;
         doiTich = true;
-      } else if (lanSau.length && tongDaChiLan(lanSau) < (tien ?? 0)) {
-        throw loiCoMa(409, "chua-chi-du", `Đã chi ${fmtTien(tongDaChiLan(lanSau))} / ${fmtTien(tien ?? 0)} — thêm lần chi cho phần còn thiếu.`);
+      } else if (lanSau.length && tongDaChiLan(lanSau) < ((doiThue ? phaiTra : tien) ?? 0)) {   // đổi mức VAT cùng lượt: thiếu phần thuế cũng là thiếu
+        throw loiCoMa(409, "chua-chi-du", `Đã chi ${fmtTien(tongDaChiLan(lanSau))} / ${fmtTien((doiThue ? phaiTra : tien) ?? 0)} — thêm lần chi cho phần còn thiếu.`);
       }
       // Tích mới, hoặc tích lại khoản đã chi = "xác nhận số tiền hiện tại": chụp lại hàng làm bằng chứng số đã chi.
-      data.paidSnapshot = chupHang(hang, coNgay, side, coCa) as Prisma.InputJsonValue;
+      data.paidSnapshot = chupDaChi();
     } else if (b.paid === false && e.paid) {
       Object.assign(data, { paid: false, paidAt: null, paidById: null, paidByName: null, paidMethod: null, paidSnapshot: Prisma.DbNull });
       await rutAnh(proofSau, "bo-danh-dau");
@@ -553,7 +555,7 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
       const daChi = tongDaChiLan(lanSau);
       if (!e.paid && hang && daChi > 0 && daChi >= (phaiTra ?? 0)) {
         Object.assign(data, { paid: true, paidAt: now, paidById: uid, paidByName: toi, paidMethod: lanSau.filter((d) => d.chiLuc).at(-1)!.method,
-          paidSnapshot: chupHang(hang, coNgay, side, coCa) as Prisma.InputJsonValue });
+          paidSnapshot: chupDaChi() });
         paidSau = doiTich = true;
       } else if (e.paid && daChi < ((doiThue ? phaiTra : tien) ?? Number(docAnhChup(e.paidSnapshot)?.amount ?? 0))) {   // đổi mức VAT: thiếu phần thuế cũng là chưa trả đủ
         Object.assign(data, { paid: false, paidAt: null, paidById: null, paidByName: null, paidMethod: null, paidSnapshot: Prisma.DbNull });
@@ -561,6 +563,10 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
         paidSau = false;
         doiTich = true;
       }
+    }
+    // Kế toán tự đổi mức VAT mà khoản vẫn đủ tiền: số phải trả mới là do chính họ chọn — không nhắc lại như một thay đổi từ bên ngoài.
+    if (doiThue && e.paid && paidSau && data.paidSnapshot === undefined && e.paidSnapshot && phaiTra != null) {
+      data.paidSnapshot = { ...(e.paidSnapshot as Record<string, unknown>), phaiTra } as Prisma.InputJsonValue;
     }
     const lanDoi = JSON.stringify(lanSau) !== JSON.stringify(lanCu);
     if (lanDoi) data.paymentParts = lanSau.length ? (lanSau as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
@@ -714,7 +720,7 @@ export async function duyetChi(req: Request): Promise<{ ok: KhoanChiDto[]; loi: 
           truoc: nhatKyKhoan(e, ten, null, nguonTruoc), sau: nhatKyKhoan(sau, ten, null, "bang"),
         };
       });
-      ok.push(kq.dto);
+      ok.push(can(s, P.INVOICE_PAGE) ? kq.dto : anLichSuChungTu(kq.dto));
       const dongY = quyet === "duyet", tuChoi = quyet === "tu-choi";
       await audit(req, dongY ? "quote.internal.duyet-chi" : tuChoi ? "quote.internal.khong-duyet-chi" : "quote.internal.bo-duyet-chi", { resource: "quote", resourceId: quoteId, before: kq.truoc, after: kq.sau });
       if (quyet !== "bo-duyet") {

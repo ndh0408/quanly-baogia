@@ -196,7 +196,7 @@ describe.runIf(dbAvailable)("máy chủ", () => {
     const qLan = await prisma.quote.create({ data: {
       quoteNumber: `${TAG}-lan`, projectCode: `${TAG}L`, title: `${TAG} của Lan`, searchText: TAG, toCompany: "Khách", companyId: cty.id, status: "converted", vatPercent: 8,
       fromContact: "x", fromAddress: "x", city: "TP. Hồ Chí Minh", quoteDate: new Date("2031-05-02"), createdById: lan.id,
-      sheets: { create: [{ templateId: mau.id, order: 1, name: "T1", codeNo: 1, extraTables: [{ category: "hcm", name: "Chi phí HCM", items: [{ kind: "item", rid: "pg", name: "PG", quantity: 1, unitPrice: 10_000_000, chungTu: "HDNS" }] }] }] },
+      sheets: { create: [{ templateId: mau.id, order: 1, name: "T1", codeNo: 1, extraTables: [{ category: "hcm", name: "Chi phí HCM", items: [{ kind: "item", rid: "pg", name: "PG", quantity: 4, unitPrice: 2_500_000, chungTu: "HDNS" }] }] }] },
     } });
     phu.push(qLan.id);
     const source = { quoteId: qLan.id, side: "sheet", rid: "pg" };
@@ -208,6 +208,26 @@ describe.runIf(dbAvailable)("máy chủ", () => {
     expect(h).toMatchObject({ soHoSo: 2, conLai: 10_000_000, conLaiAn: true });
     expect(JSON.stringify(h)).not.toMatch(/3456000|4544000/);
     expect(await cho(admin)).toMatchObject({ conLai: 4_544_000 });
+    // Đẩy tổng thật vượt số tiền của hàng bằng hồ sơ của CHÍNH Lan: hàng không được biến mất (nếu biến mất là dò ra lương người kia).
+    const cuaLan = (await prisma.personnelRecord.findMany({ where: { sourceQuoteId: qLan.id, createdById: lan.id }, select: { id: true } }))[0];
+    trong(await (await dn(lan)).put(`/api/personnel/${cuaLan.id}`).send({ salary: 7_000_000 }));
+    expect(await cho(admin)).toBeUndefined();
+    expect(await cho(lan), "không đổi gì theo lương bị ẩn").toMatchObject({ soHoSo: 2, conLai: 10_000_000, conLaiAn: true });
+    trong(await tao({ source, projectCode: `${TAG}L`, salary: 1 }), 201);
+    trong(await tao({ source, projectCode: `${TAG}L`, salary: 1 }), 201);
+    expect(await cho(lan), "đủ 4 hồ sơ cho 4 người thì rời danh sách").toBeUndefined();
+  });
+
+  it("chuyển hồ sơ sang dự án khác: thôi trừ vào hàng HĐNS cũ; sửa trường khác thì vẫn giữ liên kết", async () => {
+    const qB = phu[0];   // báo giá của Lan ở bài trên, còn nguyên hàng "pg"
+    const source = { quoteId: qB, side: "sheet", rid: "pg" };
+    const r = trong(await tao({ source, projectCode: `${TAG}L`, salary: 5 }), 201);
+    const nguon = () => prisma.personnelRecord.findUnique({ where: { id: r.id }, select: { sourceQuoteId: true, sourceSide: true, sourceRid: true } });
+    const ad = await dn(admin);
+    trong(await ad.put(`/api/personnel/${r.id}`).send({ phone: "0900000000", projectCode: `${TAG}L` }));
+    expect(await nguon()).toEqual({ sourceQuoteId: qB, sourceSide: "sheet", sourceRid: "pg" });
+    trong(await ad.put(`/api/personnel/${r.id}`).send({ projectCode: TAG }));
+    expect(await nguon()).toEqual({ sourceQuoteId: null, sourceSide: null, sourceRid: null });
   });
 
   it("501 báo giá mới hơn đã lập xong không che mất hàng cũ còn thiếu", async () => {

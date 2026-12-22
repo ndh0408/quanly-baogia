@@ -177,6 +177,8 @@ export type KhoanChiDto = {
   paidAmount: number | null;
   /** Đã chi mà số tiền hiện tại khác số lúc tích. */
   tienDoi: boolean;
+  /** Số phải trả gồm thuế đã khác lúc đóng khoản (báo giá đổi % VAT, hàng đổi chứng từ). */
+  thueDoi?: { lucChi: number; hienTai: number } | null;
   /** Các lần chi + tổng ĐÃ chi (vắng: máy chủ cũ). Rỗng mà `paid` = khoản chi từ trước khi có lệnh chi. */
   paymentParts?: LanChi[]; daChiLan?: number;
   vatPercent?: number;                 // % VAT đang áp: mức kế toán chọn, chưa chọn thì theo báo giá
