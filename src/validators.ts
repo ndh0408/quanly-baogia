@@ -499,8 +499,8 @@ export const KhoanChiSchema = z
     // HÓA ĐƠN VAT (chỉ hàng chứng từ VAT — máy chủ kiểm): data-URL ảnh hoặc PDF = đưa HĐ mới (bản cũ RÚT vào lịch sử); `null` = gỡ.
     // ĐỘC LẬP với `paid`: đưa trước hay sau khi tích đều được. Cùng trần 900.000 ký tự với ảnh chứng từ.
     vatProof: z.string().max(900_000, "Tệp hóa đơn VAT quá lớn (tối đa ~650 KB)").regex(VAT_PROOF_DATA_URL_RE, "Hóa đơn VAT phải là ảnh PNG / JPG / WEBP hoặc PDF").nullable().optional(),
-    // Mức VAT của hóa đơn nhà cung cấp — chỉ hàng chứng từ VAT (máy chủ kiểm).
-    vatPercent: z.union([z.literal(8), z.literal(10)], "Mức VAT chỉ nhận 8 hoặc 10").optional(),
+    // Mức VAT của hóa đơn nhà cung cấp — chỉ hàng chứng từ VAT (máy chủ kiểm). `null` = bỏ mức chọn riêng, theo lại báo giá.
+    vatPercent: z.union([z.literal(8), z.literal(10), z.null()], "Mức VAT chỉ nhận 8 hoặc 10").optional(),
     invoiceDate: z
       .union([z.literal(""), z.string().refine(laNgayLich, "Ngày hóa đơn phải là ngày có thật, dạng YYYY-MM-DD")])
       .nullable()

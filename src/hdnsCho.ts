@@ -21,6 +21,8 @@ export type HangHdns = {
   /** Account đã duyệt hàng chưa (hàng chưa duyệt vẫn hiện — hợp đồng thường làm trước khi duyệt chi). */
   daDuyet: boolean;
   soHoSo: number; conLai: number;
+  /** Có hồ sơ do người khác lập mà người đang xem không được đọc: `conLai` khi đó bằng `amount`, không phải số thật. */
+  conLaiAn?: boolean;
 };
 
 export type BaoGiaHdns = {

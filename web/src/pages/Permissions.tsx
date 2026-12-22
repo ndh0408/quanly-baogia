@@ -122,7 +122,7 @@ export function PermissionsPage({ me }: { me: Me }) {
           trong khi người "Tùy chỉnh" vẫn giữ nguyên. */}
       {soTuyChinh > 0 && (
         <div className="err" role="note" style={{ background: "var(--warn-bg)", color: "var(--text)", borderColor: "var(--warn-border)" }}>
-          ⚠ {soTuyChinh} tài khoản đang dùng quyền <b>Tùy chỉnh</b> (đặt riêng ở trang Quản lý nhân viên) — đổi quyền của vai trò ở bảng trên KHÔNG có tác dụng với họ; đổi vai trò cũng vậy, trừ khi nâng lên <b>Quản trị</b> (toàn quyền). Xem cột "Nguồn quyền" bên dưới; muốn đưa ai về theo vai trò: trang Quản lý nhân viên → <b>Sửa</b> → <b>Về theo vai trò</b>.
+          <span>⚠ {soTuyChinh} tài khoản đang dùng quyền <b>Tùy chỉnh</b> (đặt riêng ở trang Quản lý nhân viên) — đổi quyền của vai trò ở bảng trên KHÔNG có tác dụng với họ; đổi vai trò cũng vậy, trừ khi nâng lên <b>Quản trị</b> (toàn quyền). Xem cột "Nguồn quyền" bên dưới; muốn đưa ai về theo vai trò: trang Quản lý nhân viên → <b>Sửa</b> → <b>Về theo vai trò</b>.</span>
         </div>
       )}
 

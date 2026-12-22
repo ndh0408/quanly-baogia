@@ -566,12 +566,14 @@ function RecordForm({ rec, tuHdns, readOnly: readOnlyTheoQuyen, onClose, onSaved
     return () => document.removeEventListener("keydown", onKey);
   }, [guardedClose]);
 
+  // Đổi sang dự án khác thì hồ sơ không còn là của hàng HĐNS này (máy chủ từ chối liên kết lệch dự án).
+  const conNguonHdns = !!tuHdns && form.projectCode === tuHdns.projectCode;
   const save = async () => {
     setErr(""); setFieldErrors({}); setSaving(true);
     try {
       const gui = { ...form, acceptanceItems: nghiemThu.filter(hangCoNoiDung) };
       const kq = rec ? await api.updatePersonnel(rec.id, gui)
-        : await api.createPersonnel(tuHdns?.rid ? { ...gui, source: { quoteId: tuHdns.quoteId, side: tuHdns.side, rid: tuHdns.rid } } : gui);
+        : await api.createPersonnel(tuHdns?.rid && conNguonHdns ? { ...gui, source: { quoteId: tuHdns.quoteId, side: tuHdns.side, rid: tuHdns.rid } } : gui);
       const soMoi = !form.laborContractNo.trim() && kq?.laborContractNo ? ` — số hợp đồng ${String(kq.laborContractNo)}` : "";
       toast((rec ? "Đã lưu thay đổi" : "Đã thêm hồ sơ") + soMoi, "success");
       onSaved();
@@ -599,7 +601,8 @@ function RecordForm({ rec, tuHdns, readOnly: readOnlyTheoQuyen, onClose, onSaved
               sơ tạm chỉ xem được để khỏi xoá mất dữ liệu — báo quản trị khôi phục khoá rồi sửa lại.
             </div>
           ) : null}
-          {tuHdns && <p className="hdns-nguon">Lập từ hàng HĐNS: <b>{tuHdns.name}</b> — {fmtMoney(tuHdns.amount)} đ{tuHdns.soHoSo ? ` (đã có ${tuHdns.soHoSo} hồ sơ, còn ${fmtMoney(tuHdns.conLai)} đ)` : ""}. Các ô dưới đã điền sẵn, sửa lại được.</p>}
+          {tuHdns && !conNguonHdns && <p className="hdns-nguon">Đã đổi dự án nên hồ sơ này không tính cho hàng HĐNS <b>{tuHdns.name}</b> của {tuHdns.projectCode} nữa.</p>}
+          {tuHdns && conNguonHdns && <p className="hdns-nguon">Lập từ hàng HĐNS: <b>{tuHdns.name}</b> — {fmtMoney(tuHdns.amount)} đ{tuHdns.soHoSo ? ` (đã có ${tuHdns.soHoSo} hồ sơ${tuHdns.conLaiAn ? "" : `, còn ${fmtMoney(tuHdns.conLai)} đ`})` : ""}. Các ô dưới đã điền sẵn, sửa lại được.</p>}
           {/* Chọn DỰ ÁN (BẮT BUỘC) — hiện cả khi tạo/sửa/xem. Chọn xong hiện "✓ đã chọn"; KHÔNG hiện ô riêng cho Tên/Mã dự án·Account·CTY (tự điền ngầm). */}
           <ProjectPicker
             selected={{ projectCode: form.projectCode, projectName: form.projectName, accountName: form.accountName, company: form.company }}

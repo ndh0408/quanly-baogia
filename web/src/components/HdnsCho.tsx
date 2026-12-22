@@ -19,13 +19,13 @@ export function HdnsCho({ q, onLap }: { q: string; onLap?: (h: HangHdns) => void
   const tatCa = data?.data ?? [];
   if (isPending) return null;
   if (error) return <div className="err">⚠ Không tải được danh sách HĐNS chờ lập hồ sơ: {error instanceof ApiError ? error.message : "lỗi mạng"} <button className="btn btn-sm" onClick={() => void refetch()}>Thử lại</button></div>;
-  if (!tatCa.length) return null;
+  if (!tatCa.length && !data?.truncated) return null;
   const loc = tatCa.filter((h) => smartTextMatch(q, [h.projectCode, h.projectName, h.name, h.detail, h.ns, h.accountName, h.company]));
   const hien = hetCa ? loc : loc.slice(0, HIEN_DAU);
   return (
     <details className="hdns-khoi" open>
-      <summary><b>HĐNS chờ lập hồ sơ</b> <span className="badge">{tatCa.length}</span> <span className="muted">còn {fmtMoney(tatCa.reduce((s, h) => s + h.conLai, 0))} đ</span></summary>
-      <p className="muted hdns-giai">Các hàng chọn chứng từ HĐNS trong báo giá mà chưa có đủ hồ sơ nhân sự.{data?.truncated ? " Chỉ quét 500 báo giá mới nhất có HĐNS." : ""}</p>
+      <summary><b>HĐNS chờ lập hồ sơ</b> <span className="badge">{tatCa.length}</span> {!tatCa.some((h) => h.conLaiAn) && <span className="muted">còn {fmtMoney(tatCa.reduce((s, h) => s + h.conLai, 0))} đ</span>}</summary>
+      <p className="muted hdns-giai">Các hàng chọn chứng từ HĐNS trong báo giá mà chưa có đủ hồ sơ nhân sự.{data?.truncated ? " Danh sách quá dài nên chỉ hiện phần của các báo giá mới nhất." : ""}</p>
       {loc.length === 0 ? <p className="muted">Không có hàng nào khớp ô tìm.</p> : (
         <ul className="hdns-ds">
           {hien.map((h) => {
@@ -39,7 +39,7 @@ export function HdnsCho({ q, onLap }: { q: string; onLap?: (h: HangHdns) => void
                 </div>
                 <div className="hdns-tien">
                   <b>{fmtMoney(h.soHoSo ? h.conLai : h.amount)}</b>
-                  <span className="muted">{h.soHoSo
+                  <span className="muted">{h.conLaiAn ? `Đã có ${h.soHoSo} hồ sơ, gồm hồ sơ do người khác lập` : h.soHoSo
                     ? `Đã lập ${h.soHoSo} hồ sơ, còn thiếu số này trên ${fmtMoney(h.amount)}`
                     : `${fmtSoLuong(h.quantity)}${h.unit ? ` ${h.unit}` : ""} × ${fmtMoney(h.unitPrice)}${h.days ? ` × ${fmtSoLuong(h.days)} ngày` : ""}${h.shifts ? ` × ${fmtSoLuong(h.shifts)} ca` : ""}`}</span>
                 </div>

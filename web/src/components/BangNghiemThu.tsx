@@ -1,7 +1,18 @@
+import { useState } from "react";
 import type { HangNghiemThu } from "../lib/api";
 import { fmtMoney } from "../lib/format";
 import { DON_VI_NGHIEM_THU, tienHang, tongNghiemThu } from "../lib/nghiemThu";
 import { OTien } from "./OTien";
+
+/** Ô số ca / số ngày: gõ được 0,5 (phẩy hay chấm), tối đa hai số lẻ — đúng số chữ số in trong biên bản. */
+function OSoLuong({ value, onDoi, name, disabled }: { value: number; onDoi: (v: number) => void; name: string; disabled: boolean }) {
+  const [chu, setChu] = useState(value ? String(value).replace(".", ",") : "");
+  const so = (s: string) => Number(s.replace(",", ".")) || 0;
+  return (
+    <input name={name} autoComplete="off" inputMode="decimal" value={so(chu) === value ? chu : String(value).replace(".", ",")} disabled={disabled}
+      onChange={(e) => { const s = e.target.value.trim(); if (!/^\d{0,7}([.,]\d{0,2})?$/.test(s)) return; setChu(s); onDoi(so(s)); }} />
+  );
+}
 
 // BẢNG CHI TIẾT trong Biên bản nghiệm thu của hợp đồng dịch vụ (chị Lan Anh 2026-12-07: "thêm bảng chi tiết có chọn lựa theo ca/ngày
 // trong phần BBNT"). Mỗi dòng tính theo CA hoặc theo NGÀY. Để trống thì BBNT in như cũ, không có bảng.
@@ -28,7 +39,7 @@ export function BangNghiemThu({ ds, luong, readOnly, loi, onDoi, onLayTong }: {
                     {[...new Set<string>([...DON_VI_NGHIEM_THU, h.unit])].filter(Boolean).map((u) => <option key={u} value={u}>{u}</option>)}
                   </select></label>
                 <label><span>Số {h.unit.toLocaleLowerCase("vi")}</span>
-                  <input name={`ntSl-${i}`} autoComplete="off" type="number" min="0" step="any" inputMode="decimal" value={h.quantity || ""} disabled={readOnly} onChange={(e) => va(i, { quantity: Math.max(0, Number(e.target.value) || 0) })} /></label>
+                  <OSoLuong name={`ntSl-${i}`} value={h.quantity} disabled={readOnly} onDoi={(v) => va(i, { quantity: v })} /></label>
                 <label><span>Đơn giá (đ)</span>
                   <OTien name={`ntGia-${i}`} value={h.unitPrice} disabled={readOnly} onChange={(v) => va(i, { unitPrice: v })} /></label>
                 <span className="nt-tien"><span>Thành tiền</span><b>{fmtMoney(tienHang(h))}</b></span>

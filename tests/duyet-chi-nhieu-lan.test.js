@@ -125,10 +125,11 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
     q = await tao("q", "converted", [
       hang("tm", "Thuê bàn ghế", "TM"), hang("vat", "Thuê xe", "VAT"), hang("sai", "In ấn", "TM"), hang("mot", "Nước uống", "TM", 300_000),
       hang("vuot", "Vượt tổng", "TM"), hang("vat10", "Xe 10%", "VAT"), hang("tu", "Tự duyệt", "TM"), hang("trai", "Cờ trái nhau", "TM", 1_000_000), hang("khonglenh", "Chưa có lệnh", "TM"),
-      hang("chua", "Chưa duyệt", "TM", 100, { approved: false }), hang("cu", "Đã chi từ trước", "TM", 700_000),
+      hang("chua", "Chưa duyệt", "TM", 100, { approved: false }), hang("cu", "Đã chi từ trước", "TM", 700_000), hang("cuvat", "Đã chi từ trước, có VAT", "VAT", 1_000_000), hang("ghim", "Ghim mức", "VAT", 1_000_000),
     ]);
     qNhap = await tao("nhap", "draft", [hang("n", "Nháp", "TM")]);
     await prisma.inputInvoiceEntry.create({ data: { quoteId: q.id, side: "sheet", rid: "cu", paid: true, paidAt: new Date("2026-11-01"), paidByName: "KT cũ", rowSnapshot: {}, paidSnapshot: { amount: 700_000 }, version: 1 } });
+    await prisma.inputInvoiceEntry.create({ data: { quoteId: q.id, side: "sheet", rid: "cuvat", paid: true, paidAt: new Date("2026-11-01"), paidByName: "KT cũ", rowSnapshot: {}, paidSnapshot: { amount: 1_000_000 }, version: 1 } });
   }, 60_000);
 
   afterAll(async () => {
@@ -286,6 +287,14 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
     expect(trong(await kt.get("/api/quotes/input-invoices")).data.find((x) => x.quoteId === q.id && x.rid === "vat10").vatPercent).toBe(10);
   });
 
+  it("mức VAT: khoản đã chi từ trước (không ghi các lần) không đổi được; mức chọn riêng bỏ được để theo lại báo giá", async () => {
+    expect(trong(await ghi("cuvat", { vatPercent: 10 }), 409).code).toBe("khoan-da-chi");
+    expect(await khoan("cuvat")).toMatchObject({ paid: true, vatPercent: null });
+    expect(trong(await ghi("ghim", { vatPercent: 10 })).row).toMatchObject({ vatPercent: 10, vatRieng: true, vatBaoGia: 8 });
+    expect(trong(await ghi("ghim", { vatPercent: null })).row).toMatchObject({ vatPercent: 8, vatRieng: false });
+    expect((await khoan("ghim")).vatPercent).toBeNull();
+  });
+
   it("gửi `paid: false` kèm lần thanh toán đủ tiền: cờ cả khoản không trái với các lần", async () => {
     let { row } = trong(await ghi("trai", { paymentParts: [{ amount: 1_000_000, method: "tien-mat" }] }));
     trong(await quyet("trai", "duyet"));
@@ -299,6 +308,8 @@ describe.runIf(dbAvailable)("lệnh chi từng lần + duyệt chi — máy ch�
     const cua = await rid(duyet);
     expect(cua).toContain("vuot");
     expect(cua).not.toContain("khonglenh");
+    const cuaDuyet = trong(await (await dn(duyet)).get("/api/quotes/input-invoices")).data;
+    expect(cuaDuyet.every((x) => x.proofs.length === 0 && x.vatProofByName === null), "lịch sử ảnh chứng từ là việc của kế toán").toBe(true);
   });
 
   it("quote:read:converted — kế toán đọc báo giá ĐÃ CHỐT; báo giá nháp, danh sách, lịch sử phiên bản, đường ghi vẫn 403", async () => {

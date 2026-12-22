@@ -154,12 +154,12 @@ export type NhapKhoanChi = {
   /** Các lần chi: bản vá theo từng lần (lib/lanChi.ts). */
   lan?: NhapLan;
   /** Mức VAT đang chọn cho khoản. */
-  vatPercent?: 8 | 10;
+  vatPercent?: 8 | 10 | null;
   accountingNote?: string;
 };
 /** Quyền theo TRƯỜNG (máy chủ kiểm y hệt): tích + ảnh + lần chi ← invoice:input:pay; ghi chú ← invoice:edit. */
 export type QuyenKhoanChi = { canPay: boolean; canEdit: boolean };
-export type DongKhoanChi = Pick<InputInvoiceRow, "version" | "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "tienDoi" | "accountingNote" | "paymentParts" | "daChiLan" | "vatPercent">;
+export type DongKhoanChi = Pick<InputInvoiceRow, "version" | "paid" | "paidMethod" | "hasPaidProof" | "hasVatProof" | "tienDoi" | "accountingNote" | "paymentParts" | "daChiLan" | "vatPercent" | "vatRieng">;
 
 /**
  * THÂN lệnh PUT khoản chi: CHỈ trường thật sự đổi so với dòng hiện tại + `baseVersion`; `null` = không có gì để gửi.
@@ -178,7 +178,7 @@ export function thanKhoanChi(r: DongKhoanChi, n: NhapKhoanChi, q: QuyenKhoanChi)
     const coLan = !!r.paymentParts?.length;
     const lan = ganNhapLan(r, n.lan);
     if (lan) than.paymentParts = lan;
-    if (n.vatPercent !== undefined && n.vatPercent !== r.vatPercent) than.vatPercent = n.vatPercent;
+    if (n.vatPercent === null ? r.vatRieng : n.vatPercent !== undefined && n.vatPercent !== r.vatPercent) than.vatPercent = n.vatPercent;
     const anh = typeof n.anhMoi === "string" && n.anhMoi ? n.anhMoi : null;
     if (paid !== r.paid) {
       than.paid = paid;

@@ -239,7 +239,7 @@ type ThanKhoanChi = {
   paidMethod?: HinhThucChi;
   paidProof?: string | null;
   vatProof?: string | null;
-  vatPercent?: 8 | 10;
+  vatPercent?: 8 | 10 | null;
   invoiceDate?: string | null;
   paymentParts?: LanChiGui[];
   accountingNote?: string | null;
@@ -494,8 +494,12 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
       if (hang?.it.chungTu !== "VAT") throw loiCoMa(409, "khong-phai-vat", "Chỉ chọn mức VAT cho khoản có chứng từ VAT.");
       data.vatPercent = b.vatPercent;
     }
-    const phaiTra = phaiTraTheo(b.vatPercent ?? e.vatPercent);
+    const phaiTra = phaiTraTheo(b.vatPercent === undefined ? e.vatPercent : b.vatPercent);
     const doiThue = phaiTra !== phaiTraCu;
+    // Khoản tích Đã chi từ trước khi có chi từng lần: không ghi đã trả bao nhiêu, nên không biết đổi thuế xong là đủ hay thiếu.
+    if (doiThue && e.paid && b.paid !== false && !docLanChi(e.paymentParts).length) {
+      throw loiCoMa(409, "khoan-da-chi", "Khoản này đã chi xong từ trước khi có chi từng lần nên không đổi mức VAT được. Bỏ tích Đã chi, lưu, rồi chọn mức VAT và nhập lại lần chi.");
+    }
     // LỆNH CHI TỪNG LẦN: gộp trước mọi bước khác — "Đã chi" của cả khoản suy từ danh sách SAU khi gộp.
     const nguoi = { id: uid, ten: toi, luc: now };
     const lanCu = docLanChi(e.paymentParts);

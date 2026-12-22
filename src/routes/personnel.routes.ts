@@ -26,7 +26,8 @@ const date = z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.da
 const hangNghiemThu = z.object({
   name: z.string().trim().min(1, "Nhập nội dung công việc").max(300),
   unit: z.string().trim().min(1, "Chọn Ca hoặc Ngày").max(30),
-  quantity: z.coerce.number().nonnegative().max(1_000_000),
+  // Bản in ghi tối đa hai số lẻ: nhận 1,125 thì biên bản in "1.13 × 800,000 = 900,000", nhân lại không ra.
+  quantity: z.coerce.number().nonnegative().max(1_000_000).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Số lượng tối đa hai số lẻ (vd 1,5)"),
   unitPrice: z.coerce.number().nonnegative().max(1_000_000_000_000),
 });
 const nghiemThu = z.preprocess((v) => (v === "" || (Array.isArray(v) && !v.length) ? null : v), z.array(hangNghiemThu).max(50, "Tối đa 50 dòng nghiệm thu").nullable());

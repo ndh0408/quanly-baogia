@@ -94,14 +94,17 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
   const coTienRa = paid || lanDaTra.length > 0;
   const tienMat = lanDaTra.length ? lanDaTra.every((d) => d.method === "tien-mat") : hinhThuc === "tien-mat";
   // Mức VAT đang chọn trong hộp (chưa lưu) đổi ngay số phải trả và phần còn lại hiện bên dưới.
-  const rowTinh = nhap.vatPercent !== undefined ? { ...row, vatPercent: nhap.vatPercent } : row;
+  const vatBaoGia = row.vatBaoGia ?? VAT_MAC_DINH;
+  const rowTinh = nhap.vatPercent !== undefined ? { ...row, vatPercent: nhap.vatPercent ?? vatBaoGia } : row;
   const mucVat = rowTinh.vatPercent ?? VAT_MAC_DINH;
+  /** Đang (hoặc sẽ) ghim mức riêng, không theo báo giá nữa. */
+  const vatRieng = nhap.vatPercent === undefined ? !!row.vatRieng : nhap.vatPercent !== null && (!!row.vatRieng || nhap.vatPercent !== row.vatPercent);
   const c = congCua(rowTinh);
   // Tích tay cả khoản chỉ khi số đã duyệt đủ thành tiền (máy chủ: 409 chua-duyet-tt).
   const lyDoTich = lyDoKhongTich(row) ?? (!row.paid && (!lanDs.some((d) => d.duyetLuc) || c.daChi + c.daDuyet < row.amount)
     ? "Nhập số tiền ở Các lần chi rồi Lưu để gửi duyệt. Được duyệt thì bấm Thanh toán — trả đủ là tự thành Đã chi." : null);
   const ghiDuoc = row.coTheGhi && !!row.rid && !mat;
-  const hienChonVat = row.chungTu === "VAT" && canPay && ghiDuoc;
+  const hienChonVat = row.chungTu === "VAT" && canPay && ghiDuoc && !chiTuTruoc(row);   // khoản chi từ trước: máy chủ không cho đổi thuế (409)
   const khoaTich = !canPay || !!lyDoTich || !ghiDuoc;
   // Ảnh MỚI chỉ cho khoản đang / sẽ là ĐÃ CHI, và hàng còn trong báo giá (máy chủ: 400 chua-danh-dau / 409 hang-khong-con).
   const dinhAnhDuoc = canPay && coTienRa && ghiDuoc && row.trangThaiHang !== "khong-con-hang";
@@ -355,6 +358,9 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
                           <span>VAT {v}%</span>
                         </label>
                       ))}
+                      {vatRieng
+                        ? <button type="button" className="btn btn-sm btn-ghost" onClick={() => { batDauSua("mucVat"); setNhap((x) => ({ ...x, vatPercent: null })); }}>Theo báo giá ({vatBaoGia}%)</button>
+                        : <span className="muted">theo báo giá{(MUC_VAT as readonly number[]).includes(mucVat) ? "" : `: ${mucVat}%`}</span>}
                     </span>
                   )}
                 </dd>

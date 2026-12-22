@@ -12,6 +12,20 @@ import { useTrangAnToan } from "../lib/phienBan";
 const RESOURCE_LABEL: Record<string, string> = {
   quote: "Báo giá", customer: "Khách hàng", personnel: "Nhân sự", employee: "Danh bạ nhân sự", user: "Tài khoản",
 };
+// ĐÍCH của một thông báo. Máy chủ gửi `link` ("#/duyet-chi", "/#/quotes/5"…): đi đúng chỗ đó — trước đây trang này bỏ qua `link`
+// và luôn mở báo giá, nên người CHỈ có quyền duyệt chi bấm "Lệnh chi chờ duyệt" là gặp trang không có quyền. Chỉ nhận đường dẫn
+// trong app (#/…); thông báo cũ không có link thì suy từ báo giá như trước.
+const NHAN_DICH: [RegExp, string, string][] = [
+  [/^#\/duyet-chi/, "Mở Duyệt chi", "Duyệt chi"],
+  [/^#\/invoices-in/, "Mở Hóa đơn đầu vào", "Hóa đơn đầu vào"],
+  [/^#\/quotes\/\d+/, "Mở báo giá", "Báo giá"],
+];
+function dichThongBao(n: Notif): { hash: string; nhan: string; the: string } | null {
+  const link = (n.link || "").replace(/^\//, "");
+  const hash = /^#\/[\w\-/]+$/.test(link) ? link : n.resource === "quote" && n.resourceId ? `#/quotes/${n.resourceId}` : "";
+  const m = NHAN_DICH.find(([re]) => re.test(hash));
+  return m ? { hash, nhan: m[1], the: m[2] } : null;
+}
 // Khử TRÙNG LẶP: cùng resource+resourceId+title+body → chỉ giữ bản mới nhất (list đã sắp mới→cũ).
 // Chặn tận gốc ở backend (notify() bỏ qua bản giống chưa đọc <5'), đây là lưới an toàn cho bản cũ đã lỡ tạo.
 function dedupNotifs(list: Notif[]): Notif[] {
@@ -61,13 +75,14 @@ export function NotificationsPage({ onBadge }: { onBadge?: () => void }) {
         old ? { ...old, data: old.data.map((x) => x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x) } : old);
       onBadge?.();
     }
-    if (n.resource === "quote" && n.resourceId) location.hash = "#/quotes/" + n.resourceId;
+    const dich = dichThongBao(n);
+    if (dich) location.hash = dich.hash;
   };
 
   return (
     <div>
       <h1>Thông báo</h1>
-      <p className="muted page-sub">Bấm 1 thông báo để đánh dấu đã đọc — thông báo về báo giá sẽ mở thẳng báo giá đó.</p>
+      <p className="muted page-sub">Bấm 1 thông báo để đánh dấu đã đọc — thông báo có mũi tên sẽ mở thẳng trang cần xử lý.</p>
       <div className="toolbar">
         <select name="filter" aria-label="Lọc thông báo" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">Tất cả</option>
@@ -88,19 +103,20 @@ export function NotificationsPage({ onBadge }: { onBadge?: () => void }) {
       ) : (
         <>
           {shown.map((n) => {
-            const openQuote = n.resource === "quote" && !!n.resourceId;
+            const dich = dichThongBao(n);
+            const the = dich?.the ?? (n.resource ? RESOURCE_LABEL[n.resource] : undefined);
             return (
               <div key={n.id} className={`notif ${n.readAt ? "" : "unread"}`} role="button" tabIndex={0}
                    aria-label={`${n.title}${!n.readAt ? " — chưa đọc" : ""}`}
-                   title={openQuote ? "Mở báo giá" : (!n.readAt ? "Đánh dấu đã đọc" : undefined)}
+                   title={dich ? dich.nhan : (!n.readAt ? "Đánh dấu đã đọc" : undefined)}
                    onClick={() => onClick(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(n); } }}>
                 <div className="notif-title">{n.title}</div>
                 {/* Chuẩn đơn vị tiền toàn app là "đ" — backend cũ ghi " VND" trong body, thay khi render. */}
                 <div className="notif-body">{(n.body || "").replace(/\bVND\b/g, "đ")}</div>
                 <div className="notif-meta">
                   <span>{fmtDateTime(n.createdAt)}</span>
-                  {n.resource && RESOURCE_LABEL[n.resource] && <span className="notif-tag">{RESOURCE_LABEL[n.resource]}</span>}
-                  {openQuote && <span className="muted">Mở báo giá →</span>}
+                  {the && <span className="notif-tag">{the}</span>}
+                  {dich && <span className="muted">{dich.nhan} →</span>}
                 </div>
               </div>
             );

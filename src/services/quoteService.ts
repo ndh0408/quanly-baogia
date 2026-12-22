@@ -1426,7 +1426,8 @@ export async function listInputInvoices(req: Request) {
   // thứ tự bảng.
   data.sort((a, b) => (b.approvedAt ? Date.parse(b.approvedAt) : -Infinity) - (a.approvedAt ? Date.parse(a.approvedAt) : -Infinity) || b.quoteId - a.quoteId);
   // Người CHỈ có quyền duyệt chi (không có trang của kế toán) nhận đúng việc của mình: các khoản đã có lệnh chi.
-  const xem = can(req.session, P.INVOICE_PAGE) ? data : data.filter((r) => r.paymentParts?.length);
+  // Lịch sử ảnh chứng từ / hóa đơn VAT là việc của kế toán: trang Duyệt chi không dùng nên không gửi (ghi chú KT thì có hiện).
+  const xem = can(req.session, P.INVOICE_PAGE) ? data : data.filter((r) => r.paymentParts?.length).map((r) => ({ ...r, proofs: [], vatProofAt: null, vatProofByName: null }));
   return { data: xem, meta: { quotes: ids.length, truncated } };
 }
 

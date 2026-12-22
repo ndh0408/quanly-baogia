@@ -77,7 +77,7 @@ export function CustomersPage({ me, query }: { me: Me; query?: string }) {
         </div>
       ) : (
         <div className="list-wrap">
-          <table className="list-table">
+          <table className="list-table cards-sm">
             <thead>
               <tr>
                 <th scope="col">Mã khách hàng</th>
@@ -92,10 +92,10 @@ export function CustomersPage({ me, query }: { me: Me; query?: string }) {
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id}>
-                  <td><strong>{c.code}</strong></td>
-                  <td>{c.name}</td>
-                  <td>{c.debtDays != null ? `${c.debtDays} ngày` : <span className="muted">Mặc định</span>}</td>
-                  <td className="row-actions">
+                  <td data-label="Mã khách hàng"><strong>{c.code}</strong></td>
+                  <td data-label="Tên công ty">{c.name}</td>
+                  <td data-label="Công nợ">{c.debtDays != null ? `${c.debtDays} ngày` : <span className="muted">Mặc định</span>}</td>
+                  <td className="row-actions cell-actions">
                     <button className="btn btn-sm" onClick={() => setEditing(c)}>{canEdit ? "Sửa" : "Xem"}</button>
                     {canDelete && <button className="btn btn-sm btn-danger" onClick={() => onDelete(c)}>Xóa</button>}
                   </td>

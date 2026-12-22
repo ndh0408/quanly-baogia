@@ -73,7 +73,7 @@ describe("luật thuần — hàng HĐNS của báo giá + tệp Word", () => {
 describe.runIf(dbAvailable)("máy chủ", () => {
   let app, admin, lan, cty, cty2, q;
   const duoi = `${Date.now()}`.slice(-6);
-  const phien = new Map();
+  const phien = new Map(), phu = [];   // phu: báo giá dựng thêm trong bài, dọn ở afterAll
   const dn = async (u) => {
     if (!phien.has(u.id)) {
       const a = agentWithCsrf(app);
@@ -107,7 +107,7 @@ describe.runIf(dbAvailable)("máy chủ", () => {
     await prisma.personnelRecord.deleteMany({ where: { createdById: { in: userIds } }, hardDelete: true }).catch(() => {});
     await prisma.documentCounter.deleteMany({ where: { prefix: { in: tienTo } } }).catch(() => {});
     await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } }).catch(() => {});
-    if (q) await prisma.quote.deleteMany({ where: { id: q.id }, hardDelete: true }).catch(() => {});
+    if (q) await prisma.quote.deleteMany({ where: { id: { in: [q.id, ...phu] } }, hardDelete: true }).catch(() => {});
     await prisma.quoteTemplate.deleteMany({ where: { code: { startsWith: TAG } }, hardDelete: true }).catch(() => {});
     await prisma.company.deleteMany({ where: { code: { startsWith: TAG } }, hardDelete: true }).catch(() => {});
     await prisma.loginAttempt.deleteMany({ where: { username: { startsWith: TAG } } }).catch(() => {});
@@ -145,6 +145,18 @@ describe.runIf(dbAvailable)("máy chủ", () => {
     expect(ds.map((r) => trong(r, 201).laborContractNo).sort()).toEqual(Array.from({ length: 8 }, (_, i) => `2031/07/00${i + 1}-${cty.quotePrefix}`));
   });
 
+  it("5 người cùng gõ MỘT số, 3 người để máy cấp: chỉ một người giữ được số đó, không số nào trùng", async () => {
+    const X = cty.quotePrefix, so = `2031/08/001-${X}`;
+    await dn(admin);
+    const ds = await Promise.all([...Array.from({ length: 5 }, () => tao({ workStart: "2031-08-01", laborContractNo: so })), ...Array.from({ length: 3 }, () => tao({ workStart: "2031-08-01" }))]);
+    const duoc = ds.filter((r) => r.status === 201).map((r) => r.body.laborContractNo);
+    expect(new Set(duoc).size, duoc.join()).toBe(duoc.length);
+    expect(duoc.filter((x) => x === so)).toHaveLength(1);
+    expect(ds.slice(5).map((r) => r.status), "người để máy cấp luôn lưu được").toEqual([201, 201, 201]);
+    expect(ds.slice(0, 5).filter((r) => r.status === 409).length).toBeGreaterThanOrEqual(4);
+    expect(await prisma.personnelRecord.count({ where: { laborContractNo: so } })).toBe(1);
+  });
+
   it("bảng nghiệm thu: đọc lại đúng, cột trong CSDL là bản mã hoá, xoá trắng được, sửa ô khác không mất; sai dữ liệu → 400", async () => {
     const bang = [{ name: "Trực quầy bí mật", unit: "Ca", quantity: 2, unitPrice: 500_000 }];
     const r = trong(await tao({ acceptanceItems: bang }), 201);
@@ -158,19 +170,59 @@ describe.runIf(dbAvailable)("máy chủ", () => {
       expect(tho.acceptanceItemsEnc).not.toContain("bí mật");
     }
     trong(await ad.put(`/api/personnel/${r.id}`).send({ acceptanceItems: [{ ...bang[0], quantity: -1 }] }), 400);
+    trong(await ad.put(`/api/personnel/${r.id}`).send({ acceptanceItems: [{ ...bang[0], quantity: 1.125 }] }), 400);   // bản in chỉ có hai số lẻ
+    trong(await ad.put(`/api/personnel/${r.id}`).send({ acceptanceItems: [{ ...bang[0], name: "" }] }), 400);
+    expect(trong(await ad.put(`/api/personnel/${r.id}`).send({ acceptanceItems: [{ ...bang[0], quantity: 1.15 }] })).acceptanceItems[0].quantity).toBe(1.15);
     expect(trong(await ad.put(`/api/personnel/${r.id}`).send({ acceptanceItems: [] })).acceptanceItems).toBeNull();
   });
 
   it("HĐNS: hàng hiện ở trang Nhân sự, lập đủ tiền thì rời; người không sở hữu báo giá không thấy và không gắn được", async () => {
-    const nguon = { quoteId: q.id, side: "sheet", rid: "ns" };
+    const nguon = { quoteId: q.id, side: "sheet", rid: "ns" }, projectCode = TAG;
     const cho = async (u) => trong(await (await dn(u)).get("/api/personnel/hdns-cho")).data.filter((h) => h.quoteId === q.id);
     expect((await cho(admin)).map((h) => [h.rid, h.amount, h.soHoSo])).toEqual([["ns", 2_000_000, 0]]);
     expect(await cho(lan), "account chỉ thấy báo giá mình tạo").toEqual([]);
-    trong(await tao({ source: nguon }, lan), 403);
-    trong(await tao({ source: { ...nguon, rid: "xe" } }), 409);   // hàng tiền mặt, không phải HĐNS
-    trong(await tao({ source: nguon, salary: 1_500_000 }), 201);
+    expect((await cho(admin))[0].projectCode).toBe(projectCode);
+    trong(await tao({ source: nguon, projectCode: `${TAG}_TU_DO` }, lan), 403);
+    trong(await tao({ source: { ...nguon, rid: "xe" }, projectCode }), 409);   // hàng tiền mặt, không phải HĐNS
+    expect(trong(await tao({ source: nguon, projectCode: "DU_AN_KHAC" }), 409).error).toContain(projectCode);   // lương dự án khác không được trừ vào hàng này
+    trong(await tao({ source: nguon, projectCode, salary: 1_500_000 }), 201);
     expect((await cho(admin))[0]).toMatchObject({ soHoSo: 1, conLai: 500_000 });
-    trong(await tao({ source: nguon, salary: 500_000 }), 201);
+    trong(await tao({ source: nguon, projectCode, salary: 500_000 }), 201);
     expect(await cho(admin)).toEqual([]);
   });
+
+  it("account KHÔNG suy ra được lương trong hồ sơ người khác lập cho hàng của mình; người đọc được hết vẫn thấy số còn lại thật", async () => {
+    const [mau] = await prisma.quoteTemplate.findMany({ where: { code: `${TAG}k` } });
+    const qLan = await prisma.quote.create({ data: {
+      quoteNumber: `${TAG}-lan`, projectCode: `${TAG}L`, title: `${TAG} của Lan`, searchText: TAG, toCompany: "Khách", companyId: cty.id, status: "converted", vatPercent: 8,
+      fromContact: "x", fromAddress: "x", city: "TP. Hồ Chí Minh", quoteDate: new Date("2031-05-02"), createdById: lan.id,
+      sheets: { create: [{ templateId: mau.id, order: 1, name: "T1", codeNo: 1, extraTables: [{ category: "hcm", name: "Chi phí HCM", items: [{ kind: "item", rid: "pg", name: "PG", quantity: 1, unitPrice: 10_000_000, chungTu: "HDNS" }] }] }] },
+    } });
+    phu.push(qLan.id);
+    const source = { quoteId: qLan.id, side: "sheet", rid: "pg" };
+    const cho = async (u) => trong(await (await dn(u)).get("/api/personnel/hdns-cho")).data.find((h) => h.quoteId === qLan.id);
+    trong(await tao({ source, projectCode: `${TAG}L`, salary: 2_000_000 }, lan), 201);
+    expect(await cho(lan), "hồ sơ của chính mình thì thấy đủ").toMatchObject({ soHoSo: 1, conLai: 8_000_000 });
+    trong(await tao({ source, projectCode: `${TAG}L`, salary: 3_456_000 }), 201);
+    const h = await cho(lan);
+    expect(h).toMatchObject({ soHoSo: 2, conLai: 10_000_000, conLaiAn: true });
+    expect(JSON.stringify(h)).not.toMatch(/3456000|4544000/);
+    expect(await cho(admin)).toMatchObject({ conLai: 4_544_000 });
+  });
+
+  it("501 báo giá mới hơn đã lập xong không che mất hàng cũ còn thiếu", async () => {
+    const [mau] = await prisma.quoteTemplate.findMany({ where: { code: `${TAG}k` } });
+    const goc = { toCompany: "Khách", companyId: cty.id, status: "converted", vatPercent: 8, fromContact: "x", fromAddress: "x", city: "TP. Hồ Chí Minh", createdById: lan.id, searchText: TAG };
+    const ds = await prisma.quote.createManyAndReturn({ select: { id: true, title: true }, data: Array.from({ length: 502 }, (_, i) => ({ ...goc, quoteNumber: `${TAG}-n${i}`, projectCode: `${TAG}N${i}`, title: `${TAG} n${i}`, quoteDate: new Date(i === 0 ? "2030-01-01" : "2032-01-01") })) });
+    phu.push(...ds.map((x) => x.id));
+    const cu = ds.find((x) => x.title === `${TAG} n0`).id;
+    await prisma.quoteSheet.createMany({ data: ds.map((x) => ({ quoteId: x.id, templateId: mau.id, order: 1, name: "T1", codeNo: 1, extraTables: [{ category: "hcm", items: [{ kind: "item", rid: "r", name: "PG", quantity: 1, unitPrice: 100, chungTu: "HDNS" }] }] })) });
+    const mauHoSo = trong(await tao({ salary: 100 }, lan), 201);
+    const { id: _bo, ...cot } = (await prisma.$queryRaw`SELECT * FROM "PersonnelRecord" WHERE id = ${mauHoSo.id}`)[0];
+    await prisma.personnelRecord.createMany({ data: ds.filter((x) => x.id !== cu).map((x) => ({ fullName: `${TAG} n`, createdById: lan.id, salary: cot.salary, salaryEnc: cot.salaryEnc, sourceQuoteId: x.id, sourceSide: "sheet", sourceRid: "r" })) });
+    const r = trong(await (await dn(lan)).get("/api/personnel/hdns-cho"));
+    expect(r.data.map((h) => h.quoteId)).toContain(cu);
+    expect(r.data.some((h) => ds.some((x) => x.id === h.quoteId && x.id !== cu))).toBe(false);
+    expect(r.truncated).toBe(false);
+  }, 60_000);
 });

@@ -103,20 +103,20 @@ export function UsersPage({ me, onPreview }: { me: Me; onPreview?: (perms: strin
       ) : (
         <>
         <div className="list-wrap">
-          <table className="list-table">
+          <table className="list-table cards-sm">
             <thead><tr>
               <th scope="col">Tên đăng nhập</th><th scope="col">Họ tên</th><th scope="col">Mã dự án</th><th scope="col">Quyền</th><th scope="col">SĐT</th><th scope="col">Trạng thái</th><th scope="col" className="actions" aria-label="Thao tác" />
             </tr></thead>
             <tbody>
               {filtered.map((u) => (
                 <tr key={u.id}>
-                  <td>{u.username}</td>
-                  <td>{u.displayName}</td>
-                  <td>{u.projectCode ? <strong>{u.projectCode}</strong> : dash}</td>
-                  <td>{permLabel(u)}</td>
-                  <td>{u.phone || dash}</td>
-                  <td>{u.pending ? <span className="status pending">Chờ kích hoạt</span> : <span className={`status ${u.active ? "approved" : "rejected"}`}>{u.active ? "Hoạt động" : "Đã khóa"}</span>}</td>
-                  <td className="row-actions">
+                  <td data-label="Tên đăng nhập">{u.username}</td>
+                  <td data-label="Họ tên">{u.displayName}</td>
+                  <td data-label="Mã dự án">{u.projectCode ? <strong>{u.projectCode}</strong> : dash}</td>
+                  <td data-label="Quyền">{permLabel(u)}</td>
+                  <td data-label="SĐT">{u.phone || dash}</td>
+                  <td data-label="Trạng thái">{u.pending ? <span className="status pending">Chờ kích hoạt</span> : <span className={`status ${u.active ? "approved" : "rejected"}`}>{u.active ? "Hoạt động" : "Đã khóa"}</span>}</td>
+                  <td className="row-actions cell-actions">
                     {u.pending ? (
                       <>
                         <button className="btn btn-sm" onClick={() => onResend(u)}>Gửi lại lời mời</button>

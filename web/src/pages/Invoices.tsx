@@ -248,6 +248,9 @@ export function InvoicesPage({ me }: { me: Me }) {
     paid: contextRows.filter((r) => !!r.paidAt).length,
   };
   const activeFilterCount = [q.trim(), cty, month, status, collection, missing, dateFrom, dateTo].filter(Boolean).length;
+  // Điện thoại (≤820px, chỉ CSS quyết — .loc-gon trong styles.css): chỉ hiện ô tìm + nút này; số trên nút = số ô lọc đang bật mà bị giấu.
+  const [moLoc, setMoLoc] = useState(false);
+  const locAn = activeFilterCount - (q.trim() ? 1 : 0);
   const clearFilters = () => {
     setQ(""); setCty(""); setMonth(""); setStatus(""); setCollection(""); setMissing(""); setDateFrom(""); setDateTo("");
   };
@@ -430,9 +433,12 @@ export function InvoicesPage({ me }: { me: Me }) {
       <ChonNam cacNam={cacNam} nam={year} chon={chonNam} tong={rows.length}
         goiY={(n) => `Hóa đơn năm ${n} — theo cột Năm / Ngày HĐơn; chưa xuất thì theo năm khách chốt`} />
 
-      <div className="inv-filters">
+      <div className={`inv-filters loc-gon${moLoc ? " is-mo" : ""}`}>
         <div className="toolbar inv-filter-row inv-filter-main">
           <input name="q" className="grow" type="search" placeholder="Tìm không dấu: khách, MSX, số HĐ, PO, tiền, ngày, ghi chú…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm hóa đơn" />
+          <button type="button" className="btn btn-sm bl-mo-them" aria-expanded={moLoc} onClick={() => setMoLoc((x) => !x)}>
+            {moLoc ? "Thu gọn bộ lọc" : "Bộ lọc khác"}{!moLoc && locAn > 0 ? <span className="inv-filter-count">{locAn}</span> : null}
+          </button>
           <select name="status" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} aria-label="Lọc tình trạng hóa đơn">
             <option value="">Tình trạng: Tất cả</option><option value="complete">Hoàn tất</option><option value="incomplete">Chưa đủ</option>
           </select>

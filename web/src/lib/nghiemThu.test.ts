@@ -21,9 +21,11 @@ describe("goiYHoSo", () => {
     expect(tongNghiemThu(g.nghiemThu)).toBe(1_800_000);
   });
   it("đã lập một phần: lương gợi ý không vượt số còn lại; thiếu ngày thi công thì để trống", () => {
-    expect(goiYHoSo(hang({ conLai: 200_000, executionDate: null })).form).toMatchObject({ salary: "200000", workStart: "", workEnd: "" });
+    const g = goiYHoSo(hang({ conLai: 200_000, executionDate: null }));
+    expect(g.form).toMatchObject({ salary: "200000", workStart: "", workEnd: "" });
+    expect(g.nghiemThu, "chép nguyên hàng thì tổng bảng 500.000 lớn hơn lương 200.000").toEqual([]);
   });
-  it("dòng vừa thêm chưa gõ gì thì không gửi", () => {
-    expect([{ name: " ", unit: "Ca", quantity: 1, unitPrice: 0 }, { name: "", unit: "Ca", quantity: 1, unitPrice: 5 }].map(hangCoNoiDung)).toEqual([false, true]);
+  it("dòng vừa thêm chưa gõ gì thì không gửi; gõ dở một ô thì gửi để máy chủ báo ô thiếu", () => {
+    expect([{ name: " ", unit: "Ca", quantity: 1, unitPrice: 0 }, { name: "", unit: "Ca", quantity: 1, unitPrice: 5 }, { name: "", unit: "Ca", quantity: 5, unitPrice: 0 }].map(hangCoNoiDung)).toEqual([false, true, true]);
   });
 });

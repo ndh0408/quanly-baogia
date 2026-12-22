@@ -684,6 +684,9 @@ export type KhoanChiDto = {
   tienDoi: boolean;
   /** % VAT đang áp cho khoản (mức kế toán chọn, chưa chọn thì theo báo giá). */
   vatPercent: number;
+  /** `vatPercent` là mức kế toán chọn riêng cho khoản (false: đang theo báo giá) + mức của báo giá. */
+  vatRieng: boolean;
+  vatBaoGia: number;
   invoiceDate: string | null;
   /** Các lần chi (rỗng = chưa có lệnh nào, hoặc khoản chi từ trước 2026-12-22) + tổng các lần ĐÃ chi. */
   paymentParts: LanChi[];
@@ -749,6 +752,8 @@ export function dtoKhoanChi(p: {
     paidAmount,
     tienDoi: tt.paid && paidAmount != null && p.tienHienTai != null && paidAmount !== p.tienHienTai,
     vatPercent: thueSuatVat(entry?.vatPercent, p.vatBaoGia),
+    vatRieng: entry?.vatPercent != null,
+    vatBaoGia: thueSuatVat(null, p.vatBaoGia),
     invoiceDate: entry ? ngayRaChuoi(entry.invoiceDate) : null,
     paymentParts: lanChi,
     daChiLan: tongDaChiLan(lanChi),

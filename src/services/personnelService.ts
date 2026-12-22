@@ -13,8 +13,7 @@ import { buildContractDocx, type HangNghiemThu } from "./contractDocx.js";
 import { capSoTheoThang, congTyTheoTen, KHUON_SO_THANG } from "../soChungTu.js";
 import { bangNoiBoTheoSheet, bangHnTheoBaoGia } from "../bangNoiBoSql.js";
 import { hangHdnsCuaBaoGia, conChoHoSo, khoaNguonHdns, type HangHdns } from "../hdnsCho.js";
-import { hangCuaPhia } from "../khoanChi.js";
-import { dsMauBangNoiBo } from "../quoteUtils.js";
+import { dsMauBangNoiBo, type MauBangNoiBo } from "../quoteUtils.js";
 import { storeProof, removeProof, readProofDataUrl } from "../paymentProof.js";
 import { encodePiiForWrite, decodePiiOnRead, decodePiiList, idCardLookupWhere, isPiiEncryptionEnabled } from "../piiFields.js";
 import { phanTrang } from "../pagination.js";
@@ -110,15 +109,21 @@ async function soHopDong(sau: Record<string, any>, truoc: { id: number; laborCon
   const dangDung = async (so: string) => !!(await tx.personnelRecord.findFirst({
     where: { laborContractNo: so, ...(truoc ? { id: { not: truoc.id } } : {}) }, select: { id: true }, includeDeleted: true,
   } as any));
+  // Soi "số đã dùng chưa" rồi mới ghi là hai bước: hai người gõ cùng một số cùng lúc (hay một người gõ, một người để máy cấp) đều
+  // thấy "chưa dùng". Mọi lần cấp / nhận số theo khuôn xếp hàng qua MỘT khoá, giữ tới hết transaction.
+  const xepHang = () => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('so-hop-dong-nhan-su'))`;
   const so = String(sau.laborContractNo ?? "").trim();
   if (so) {
-    if (so !== (truoc?.laborContractNo ?? "").trim() && KHUON_SO_THANG.test(so) && await dangDung(so)) {
+    if (so === (truoc?.laborContractNo ?? "").trim() || !KHUON_SO_THANG.test(so)) return undefined;
+    await xepHang();
+    if (await dangDung(so)) {
       throw httpError(409, `Số hợp đồng ${so} đã dùng cho hồ sơ khác — để trống ô này, máy sẽ cấp số kế tiếp.`);
     }
     return undefined;
   }
   if (!sau.workStart) return undefined;
   const cty = await congTyTheoTen(sau.company, tx);
+  if (cty) await xepHang();
   return cty ? capSoTheoThang({ loai: "hdns", tienTo: cty.tienTo, ngay: new Date(sau.workStart) }, tx, dangDung) : undefined;
 }
 
@@ -277,76 +282,97 @@ async function assertProjectCodeInScope(req: Request, code: unknown) {
   }
 }
 
-/** Báo giá có hàng HĐNS mà người dùng được lập hồ sơ — CÙNG phạm vi với ô chọn dự án (listProjects). */
-const TRAN_HDNS = 500;
+/** Trả tối đa từng này HÀNG đang chờ; quét báo giá theo lô cho tới khi đủ, nên 500 báo giá mới đã lập xong không che mất hàng cũ còn thiếu. */
+const TRAN_HDNS = 500, LO_HDNS = 200, TRAN_QUET_HDNS = 5000;
+const CHON_BG_HDNS = {
+  id: true, companyId: true, status: true, quoteNumber: true, projectCode: true, projectVersion: true, title: true, executionDate: true,
+  company: { select: { name: true } }, createdBy: { select: { displayName: true } },
+  sheets: { orderBy: [{ order: "asc" as const }, { id: "asc" as const }], select: { id: true, order: true, name: true, codeNo: true } },
+};
 
 /**
  * HÀNG HĐNS CHỜ LẬP HỒ SƠ (chị Lan Anh 2026-12-07: "khi chọn HDNS sẽ nhảy thông tin qua trang Nhân sự"). Đọc thẳng từ báo giá nên
  * chọn HĐNS rồi Lưu là hàng có mặt ngay; đổi sang chứng từ khác, hay lập đủ hồ sơ, là hàng tự rời danh sách.
+ * Phạm vi báo giá CÙNG với ô chọn dự án (listProjects).
  */
 export async function listHdnsCho(req: Request): Promise<{ data: HangHdns[]; truncated: boolean }> {
-  const moi = can(req.session, P.PERSONNEL_READ_ALL);
+  const moi = can(req.session, P.PERSONNEL_READ_ALL), uid = Number(req.session.userId);
   const nhan = await prisma.$queryRaw<{ id: number }[]>`
     SELECT q.id FROM "Quote" q
      WHERE q."deletedAt" IS NULL AND q.status <> 'lost'
-       AND (${moi}::boolean OR q."createdById" = ${Number(req.session.userId)})
+       AND (${moi}::boolean OR q."createdById" = ${uid})
        AND ((jsonb_typeof(q."hnTables") = 'array' AND q."hnTables" @> '[{"items":[{"chungTu":"HDNS"}]}]'::jsonb)
             OR EXISTS (SELECT 1 FROM "QuoteSheet" s
                         WHERE s."quoteId" = q.id AND jsonb_typeof(s."extraTables") = 'array'
                           AND s."extraTables" @> '[{"items":[{"chungTu":"HDNS"}]}]'::jsonb))
      ORDER BY q."quoteDate" DESC, q.id DESC
-     LIMIT ${TRAN_HDNS + 1}`;
-  const ids = nhan.slice(0, TRAN_HDNS).map((r) => r.id);
+     LIMIT ${TRAN_QUET_HDNS + 1}`;
+  const ids = nhan.slice(0, TRAN_QUET_HDNS).map((r) => r.id);
   if (!ids.length) return { data: [], truncated: false };
-  const [quotes, bangSheet, bangHn, dsMau, daCo] = await Promise.all([
-    prisma.quote.findMany({
-      where: { id: { in: ids } },
-      select: {
-        id: true, companyId: true, status: true, quoteNumber: true, projectCode: true, projectVersion: true, title: true, executionDate: true,
-        company: { select: { name: true } }, createdBy: { select: { displayName: true } },
-        sheets: { orderBy: [{ order: "asc" }, { id: "asc" }], select: { id: true, order: true, name: true, codeNo: true } },
-      },
-    }),
+  const dsMau = await dsMauBangNoiBo();
+  const data: HangHdns[] = [];
+  let i = 0;
+  for (; i < ids.length && data.length <= TRAN_HDNS; i += LO_HDNS) data.push(...await hangChoTheoLo(ids.slice(i, i + LO_HDNS), dsMau, moi ? null : uid));
+  return { data: data.slice(0, TRAN_HDNS), truncated: nhan.length > TRAN_QUET_HDNS || i < ids.length || data.length > TRAN_HDNS };
+}
+
+/**
+ * Hàng còn chờ của một lô báo giá. `chiCua` = người chỉ được đọc hồ sơ MÌNH tạo (null: đọc hết). Hàng đã có hồ sơ do người khác
+ * lập thì KHÔNG trả số còn lại cho người đó: lấy tiền hàng trừ số còn lại là ra đúng lương trong hồ sơ họ không được mở.
+ */
+async function hangChoTheoLo(ids: number[], dsMau: MauBangNoiBo[], chiCua: number | null): Promise<HangHdns[]> {
+  const [quotes, bangSheet, bangHn, daCo] = await Promise.all([
+    prisma.quote.findMany({ where: { id: { in: ids } }, select: CHON_BG_HDNS }),
     bangNoiBoTheoSheet(ids),
     bangHnTheoBaoGia(ids),
-    dsMauBangNoiBo(),
-    prisma.personnelRecord.findMany({ where: { sourceQuoteId: { in: ids } }, select: { id: true, sourceQuoteId: true, sourceSide: true, sourceRid: true, salary: true, salaryEnc: true } }),
+    prisma.personnelRecord.findMany({ where: { sourceQuoteId: { in: ids } }, select: { id: true, createdById: true, sourceQuoteId: true, sourceSide: true, sourceRid: true, salary: true, salaryEnc: true } }),
   ]);
   // Lương đã mã hoá: cộng trên giá trị ĐÃ GIẢI MÃ (cùng lý do với tổng lương ở listPersonnel).
-  const daLap = new Map<string, { so: number; tong: number }>();
+  const daLap = new Map<string, { so: number; tong: number }>(), coNguoiKhac = new Set<string>();
   for (const r of decodePiiList("PersonnelRecord", daCo as any[]) as any[]) {
     const k = khoaNguonHdns(r.sourceQuoteId, r.sourceSide, r.sourceRid);
     const cu = daLap.get(k) ?? { so: 0, tong: 0 };
     daLap.set(k, { so: cu.so + 1, tong: cu.tong + (Number(r.salary) || 0) });
+    if (chiCua != null && r.createdById !== chiCua) coNguoiKhac.add(k);
   }
   const theoId = new Map(quotes.map((q) => [q.id, q]));
-  const data = ids.flatMap((id) => {
+  return ids.flatMap((id) => {
     const quote = theoId.get(id);
     if (!quote) return [];
     const sheetTables = bangSheet.filter((s) => s.quoteId === id).sort((a, b) => a.order - b.order || a.sheetId - b.sheetId);
-    return hangHdnsCuaBaoGia({ quote, sheetTables, bangHn: bangHn.get(id) ?? [], dsMau, daLap }).filter(conChoHoSo);
+    return hangHdnsCuaBaoGia({ quote, sheetTables, bangHn: bangHn.get(id) ?? [], dsMau, daLap }).filter(conChoHoSo)
+      .map((h) => (coNguoiKhac.has(h.key) ? { ...h, conLai: h.amount, conLaiAn: true } : h));
   });
-  return { data, truncated: nhan.length > TRAN_HDNS };
 }
 
-/** Liên kết hồ sơ ↔ hàng báo giá: báo giá trong phạm vi người ghi, và hàng CÒN mang chứng từ HĐNS. */
-async function kiemNguonHdns(req: Request, n: { quoteId: number; side: "sheet" | "hn"; rid: string }) {
-  const q = await prisma.quote.findFirst({ where: { id: n.quoteId }, select: { id: true, createdById: true } });
+/**
+ * Liên kết hồ sơ ↔ hàng báo giá: báo giá trong phạm vi người ghi, hàng CÒN mang chứng từ HĐNS, và mã dự án trên hồ sơ đúng là của hàng
+ * đó (lệch thì lương của dự án này lại trừ vào số còn thiếu của dự án kia). Chạy TRONG transaction ghi hồ sơ, khoá chia sẻ hàng báo giá:
+ * người khác không đổi chứng từ / xoá hàng xen giữa lúc kiểm và lúc ghi.
+ */
+async function kiemNguonHdns(req: Request, n: { quoteId: number; side: "sheet" | "hn"; rid: string }, maDuAn: unknown, dsMau: MauBangNoiBo[], tx: TxClient) {
+  await tx.$queryRaw`SELECT id FROM "Quote" WHERE id = ${n.quoteId} FOR SHARE`;
+  const q = await tx.quote.findFirst({ where: { id: n.quoteId }, select: { ...CHON_BG_HDNS, createdById: true } });
   if (!q || (!can(req.session, P.PERSONNEL_READ_ALL) && q.createdById !== Number(req.session.userId))) {
     throw httpError(403, "Hàng HĐNS này không thuộc báo giá của bạn");
   }
-  const bang = n.side === "hn" ? (await bangHnTheoBaoGia([q.id])).get(q.id) ?? [] : (await bangNoiBoTheoSheet([q.id])).flatMap((s) => (Array.isArray(s.tables) ? s.tables : []));
-  if (![...hangCuaPhia(n.side, bang)].some(({ it }) => it.rid === n.rid && it.chungTu === "HDNS")) {
-    throw httpError(409, "Hàng này trong báo giá không còn chọn HĐNS — tải lại trang rồi thử lại.");
-  }
+  const hang = hangHdnsCuaBaoGia({
+    quote: q, dsMau,
+    sheetTables: n.side === "sheet" ? await bangNoiBoTheoSheet([q.id], tx) : [],
+    bangHn: n.side === "hn" ? (await bangHnTheoBaoGia([q.id], tx)).get(q.id) ?? [] : [],
+  }).find((h) => h.side === n.side && h.rid === n.rid);
+  if (!hang) throw httpError(409, "Hàng này trong báo giá không còn chọn HĐNS — tải lại trang rồi thử lại.");
+  if (!hang.projectCode) throw httpError(409, "Báo giá này chưa chốt nên chưa có mã dự án — chốt rồi mới lập hồ sơ từ hàng HĐNS được.");
+  if (String(maDuAn ?? "").trim() !== hang.projectCode) throw httpError(409, `Hàng HĐNS này thuộc dự án ${hang.projectCode}, khác dự án đang chọn trên hồ sơ — chọn lại dự án, hoặc thêm hồ sơ mới không lấy từ hàng này.`);
   return { sourceQuoteId: n.quoteId, sourceSide: n.side, sourceRid: n.rid };
 }
 
 export async function createPersonnel(req: Request) {
   const { source, ...than } = req.body as Record<string, any>;
   await assertProjectCodeInScope(req, than.projectCode);
-  const nguon = source ? await kiemNguonHdns(req, source) : {};
+  const dsMau = source ? await dsMauBangNoiBo() : [];
   const rec = await prisma.$transaction(async (tx) => {
+    const nguon = source ? await kiemNguonHdns(req, source, than.projectCode, dsMau, tx) : {};
     const ghi: Record<string, any> = { ...banGhiTuThan(than), ...nguon, createdById: req.session.userId, searchText: personnelSearchText(than) };   // người tạo = chủ sở hữu
     const so = await soHopDong(ghi, null, tx);
     if (so) ghi.laborContractNo = so;

@@ -50,6 +50,7 @@ export type HangHdns = {
   name: string; detail: string | null; unit: string | null; ns: string | null;
   quantity: number; unitPrice: number; days: number | null; shifts: number | null; amount: number;
   daDuyet: boolean; soHoSo: number; conLai: number;
+  conLaiAn?: boolean;   // có hồ sơ do người khác lập, không được xem lương → conLai = amount, không phải số thật
 };
 
 // Khách hàng (đang port admin sang React — increment 1).
@@ -95,7 +96,7 @@ export type AuditEntry = { id: string; createdAt: string; action: string; resour
 export type AuditListResult = { data: AuditEntry[]; meta: { total: number; page: number; size: number; pageCount: number } };
 
 // Thông báo (Notifications — increment 6).
-export type Notif = { id: number; title: string; body: string; resource?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
+export type Notif = { id: number; title: string; body: string; link?: string | null; resource?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
 
 // Ghi chú + màu ở dòng Danh sách báo giá (bảng QuoteListNote; máy chủ CHỈ trả cho view đầy đủ — hai nhánh lược
 // của presentQuoteRow không có trường này). `null` = dòng chưa có ghi chú.
@@ -179,6 +180,7 @@ export type KhoanChiDto = {
   /** Các lần chi + tổng ĐÃ chi (vắng: máy chủ cũ). Rỗng mà `paid` = khoản chi từ trước khi có lệnh chi. */
   paymentParts?: LanChi[]; daChiLan?: number;
   vatPercent?: number;                 // % VAT đang áp: mức kế toán chọn, chưa chọn thì theo báo giá
+  vatRieng?: boolean; vatBaoGia?: number;   // mức đang áp là do kế toán chọn riêng? · mức của báo giá
   invoiceDate: string | null;          // 'YYYY-MM-DD' — ngày thuần, không múi giờ (chỉ còn đọc: ngày hóa đơn đã ghi trước 2026-12-22)
   accountingNote: string | null;
   keToanCapNhatLuc: string | null; keToanCapNhatBoi: string | null;
@@ -234,7 +236,7 @@ export type ThanKhoanChi = {
   /** CẢ danh sách lần chi sau khi sửa. */
   paymentParts?: LanChiGui[];
   /** Mức VAT của hóa đơn nhà cung cấp (chỉ hàng chứng từ VAT). */
-  vatPercent?: 8 | 10;
+  vatPercent?: 8 | 10 | null;          // null = theo lại báo giá
   accountingNote?: string | null;
 };
 

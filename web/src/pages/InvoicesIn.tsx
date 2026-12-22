@@ -198,6 +198,9 @@ export function InvoicesInPage({ me }: { me: Me }) {
   const giu = ghim.b === b ? ghim.keys : KHONG_GHIM;
   const shown = useMemo(() => locHang(rows, b, giu), [rows, b, giu]);
   const soBoLoc = Object.values(b).filter(Boolean).length;
+  // Điện thoại (≤820px, chỉ CSS quyết — .loc-gon trong styles.css): chỉ hiện ô tìm + nút này; số trên nút = số ô lọc đang bật mà bị giấu.
+  const [moLoc, setMoLoc] = useState(false);
+  const locAn = soBoLoc - (b.q ? 1 : 0);
   const soChuY = useMemo(() => locHang(rows, { ...b, chuY: true }).length, [rows, b]);
   const coHangDuyet = useMemo(() => rows.some((r) => r.trangThaiHang === "binh-thuong"), [rows]);
 
@@ -270,9 +273,12 @@ export function InvoicesInPage({ me }: { me: Me }) {
       <ChonNam cacNam={cacNam} nam={nam} chon={chonNam} tong={tatCa.length}
         goiY={(n) => `Khoản chi của báo giá năm ${n} (năm khách chốt; chưa chốt thì năm ngày báo giá)`} />
 
-      <div className="inv-filters">
+      <div className={`inv-filters loc-gon${moLoc ? " is-mo" : ""}`}>
         <div className="toolbar inv-filter-row inv-filter-main">
           <input className="grow" type="search" name="q" placeholder="Tìm không dấu: dự án, khách, hạng mục, NS, số tiền, người duyệt, ghi chú KT, ngày TT…" value={b.q} onChange={(e) => dat({ q: e.target.value })} aria-label="Tìm hóa đơn đầu vào" />
+          <button type="button" className="btn btn-sm bl-mo-them" aria-expanded={moLoc} onClick={() => setMoLoc((x) => !x)}>
+            {moLoc ? "Thu gọn bộ lọc" : "Bộ lọc khác"}{!moLoc && locAn > 0 ? <span className="inv-filter-count">{locAn}</span> : null}
+          </button>
           <select name="loai" value={b.loai} onChange={(e) => dat({ loai: e.target.value })} aria-label="Lọc theo loại bảng">
             <option value="">Loại bảng: Tất cả</option>
             {Object.entries(LOAI_BANG).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

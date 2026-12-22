@@ -40,6 +40,17 @@ describe("HĐNS chờ lập hồ sơ", () => {
     expect(khung.querySelectorAll(".hdns-hang")).toHaveLength(1);
     expect(khung.querySelector(".hdns-viec")).toBeNull();
   });
+  it("hàng có hồ sơ do người khác lập: không nêu số còn lại (suy ra lương của họ)", async () => {
+    h.cho = { data: [hdns({ soHoSo: 1, amount: 9_000_000, conLai: 9_000_000, conLaiAn: true })], truncated: false };
+    await ve(<HdnsCho q="" />);
+    expect(khung.textContent).toContain("gồm hồ sơ do người khác lập");
+    expect(khung.textContent).not.toContain("còn ");
+  });
+  it("danh sách bị cắt mà phần đọc được đã hết việc: vẫn báo, không im lặng biến mất", async () => {
+    h.cho = { data: [], truncated: true };
+    await ve(<HdnsCho q="" />);
+    expect(khung.textContent).toContain("Danh sách quá dài");
+  });
   it("hết hàng chờ thì cả khối biến mất", async () => { await ve(<HdnsCho q="" />); expect(khung.querySelector(".hdns-khoi")).toBeNull(); });
 });
 
@@ -52,6 +63,9 @@ describe("Bảng nghiệm thu", () => {
     await go("ntDvt-0", "Ca"); expect(khung.textContent).toContain("Số ca");
     await bam(nut("Lấy 600.000 làm Lương")); expect(lay).toHaveBeenCalledWith(600_000);
     await bam(nut("+ Thêm dòng")); expect(khung.querySelectorAll(".nt-hang")).toHaveLength(2);
+    await go("ntSl-0", "0,"); await go("ntSl-0", "0,5");
+    expect(o("ntSl-0").value).toBe("0,5"); expect(khung.querySelector(".nt-tong")!.textContent).toContain("150.000");
+    await go("ntSl-0", "0,555"); expect(o("ntSl-0").value, "quá hai số lẻ thì không nhận").toBe("0,5");
     await go("ntSl-0", "0"); expect(khung.querySelector(".nt-tong")!.textContent).toContain("Tổng cộng");
     await ve(<Thu khoa />);
     expect([...khung.querySelectorAll<HTMLInputElement>("input,select")].every((x) => x.disabled)).toBe(true);
