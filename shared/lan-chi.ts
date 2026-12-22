@@ -3,6 +3,10 @@
 // Luồng (chủ repo 2026-12-22): account duyệt hàng trong báo giá → kế toán NHẬP SỐ TIỀN muốn chi, lệnh treo CHỜ DUYỆT → người
 // duyệt thanh toán đồng ý / không (thấy số này trên tổng tiền của khoản) → quay về trang kế toán, kế toán bấm THANH TOÁN —
 // lúc đó mới là tiền ra. Khoản 10 triệu chi lần 1 là 5 triệu thì lần sau thêm lần 2, lần 3… (không giới hạn ở hai).
+//
+// ⚠️ HAI BẢN GIỐNG HỆT NHAU: shared/lan-chi.ts (web) và src/lan-chi.ts (máy chủ). Không gộp được: tsconfig.build.json đặt
+// rootDir="src" nên shared/ không vào dist/ — src/ import shared/ là bản production không dựng được. Sửa thì sửa CẢ HAI;
+// tests/shared-src-giong-nhau.test.js bắt lệch.
 import { tienCoThue } from "./thue-chi.js";
 
 export type TrangThaiLan = "cho-duyet" | "tu-choi" | "da-duyet" | "da-chi";

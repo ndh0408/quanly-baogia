@@ -25,7 +25,7 @@
 import { extraTableSum, bangNoiBoCoNgay, bangNoiBoCoCa, type MauBangNoiBo } from "./quoteUtils.js";
 import { codeLabel, sheetCode, soMa } from "./quoteCode.js";
 import { namVN } from "./vnTime.js";
-import { thueSuatVat } from "../shared/thue-chi.js";
+import { thueSuatVat } from "./thue-chi.js";
 import { daDuyetHangHn, dauDuyetHangHn } from "./hnDuyetHang.js";
 import {
   hangCuaPhia,

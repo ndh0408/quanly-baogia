@@ -1,10 +1,14 @@
-// THUẾ CỦA MỘT KHOẢN CHI NỘI BỘ — nguồn duy nhất cho máy chủ và web (chị Lan Anh 2026-12-07: "thêm cột thành tiền có thuế
+// THUẾ CỦA MỘT KHOẢN CHI NỘI BỘ — một luật cho máy chủ và web (chị Lan Anh 2026-12-07: "thêm cột thành tiền có thuế
 // (tùy loại thuế)"). Loại thuế suy từ cột CHỨNG TỪ của hàng:
 //   · VAT   → tiền + VAT, theo % VAT truyền vào (mặc định lấy VAT của báo giá; kế toán sửa được ở hộp Khoản chi).
 //   · HDNS  → tiền trong bảng là số THỰC NHẬN của người làm; tiền có thuế = thực nhận + thuế TNCN. Cùng công thức với trang
 //             Nhân sự (projectRef.computeTax): thuế = thực nhận / 9, tức 10% của số trước thuế.
 //   · TM    → tiền mặt, không có thuế: đúng bằng thành tiền.
 //   · chưa chọn chứng từ → null (chưa biết loại thuế thì không đoán con số).
+//
+// ⚠️ HAI BẢN GIỐNG HỆT NHAU: shared/thue-chi.ts (web) và src/thue-chi.ts (máy chủ). Không gộp được: tsconfig.build.json đặt
+// rootDir="src" nên shared/ không vào dist/ — src/ import shared/ là bản production không dựng được. Sửa thì sửa CẢ HAI;
+// tests/shared-src-giong-nhau.test.js bắt lệch.
 
 export type LoaiChungTuChi = "VAT" | "HDNS" | "TM";
 

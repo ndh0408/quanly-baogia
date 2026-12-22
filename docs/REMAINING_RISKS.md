@@ -715,6 +715,11 @@ Chín lỗ đó đã vá (`multer` 2.4.0 · `nodemailer` 9.1.1 · `fast-uri` 3.1
 KHÔNG báo cái nào trong số đó** — hai công cụ dùng hai cơ sở dữ liệu khuyến cáo
 khác nhau, nên có cả hai mới đủ.
 
+Cập nhật 2026-12-22: `mysql2` lên 3.27.0 (GHSA-f763-mv98-7rv9, mức cao) và `semver`
+của BullMQ lên 7.8.6. Còn lại một khuyến cáo mức vừa ở `cron-parser` 4.9.0
+(GHSA-r9w7-75q6-r884, đi theo BullMQ 5): chưa vá, vì bản vá đòi BullMQ 6. Không khai thác
+được từ ngoài — biểu thức cron duy nhất là hằng số trong `src/worker.ts`.
+
 ### Lượt quét cây làm việc phải lọc theo `.gitignore`
 
 `gitleaks detect --no-git` đi bộ trên **hệ tệp**, không đọc `.gitignore`. Trên máy

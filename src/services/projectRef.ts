@@ -8,7 +8,7 @@
 import { prisma } from "../db.js";
 import { logger } from "../logger.js";
 import { computeQuoteTotals } from "../money.js";
-import { thueTncn } from "../../shared/thue-chi.js";
+import { thueTncn } from "../thue-chi.js";
 
 // `codeLabel` + `sheetCode` sống ở src/quoteCode.ts (thuần, không Prisma) và được re-export ở đây
 // để mọi nơi đang `import ... from "./projectRef.js"` không phải đổi.

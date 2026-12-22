@@ -15,8 +15,8 @@ import { randomUUID } from "node:crypto";
 import { extraTableSum } from "./quoteUtils.js";
 import { httpError } from "./httpError.js";
 import { laNgayLich, homNayVN } from "./vnTime.js";
-import { thueSuatVat } from "../shared/thue-chi.js";
-import { tongPhaiTra } from "../shared/lan-chi.js";
+import { thueSuatVat } from "./thue-chi.js";
+import { tongPhaiTra } from "./lan-chi.js";
 
 /**
  * PHÍA của một hàng: "sheet" = Chi phí HCM + Phí khách hàng của MỌI trang (`QuoteSheet.extraTables`), "hn" = bảng Hà
