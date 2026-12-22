@@ -12,12 +12,36 @@ Hệ thống **không đánh phiên bản theo semver** — nó là công cụ n
 không phát hành gói. Nên nhật ký gom **theo ngày**, và "phiên bản" của một bản triển khai chính là
 git SHA của nó (xem [docs/operations/DEPLOYMENT.md](docs/operations/DEPLOYMENT.md)).
 
-**1120 commit**, từ 2026-05-29 tới 2026-11-26.
+**1135 commit**, từ 2026-05-29 tới 2026-12-22.
 
 ---
 
+## 2026-12-22
+
+- `182d709` ci(dung lượng web): nâng trần bundle 940.000 → 990.000 byte (chủ repo đồng ý 2026-12-22)
+- `66e383b` fix(build + phụ thuộc): luật thuế và lệnh chi có bản riêng trong src/ — bản production dựng được; vá mysql2, semver
+- `6d75f6b` fix(soát vòng 3): không dò được lương qua việc hàng HĐNS biến mất, đổi dự án thì rời hàng cũ, đã chi đủ tính cả thuế
+- `a92d01f` docs: duyệt chi nhiều lần, số hợp đồng, HĐNS chờ lập hồ sơ — ma trận quyền 149 endpoint, số liệu README
+- `c3a59a0` fix(soát vòng 2 + giao diện): khoá cấp số hợp đồng, nguồn HĐNS kiểm trong giao dịch, sửa bố cục toàn app
+- `85d7bda` feat(nhân sự + chi tiền): HĐNS sang trang Nhân sự, số hợp đồng theo tháng, bảng nghiệm thu theo ca/ngày; chọn VAT 8%/10% từng khoản; siết luật duyệt chi
+- `67e76a4` feat(duyệt chi): chi nhiều lần, có trang Duyệt chi riêng, duyệt xong kế toán mới bấm Thanh toán
+- `e569ace` feat(kế toán): mở đúng sheet, copy được số PO/số HĐ, lọc Mã KH bằng ô tích, dòng tổng tiền và cột tiền có thuế ở bảng nội bộ
+
+## 2026-12-10
+
+- `770d31c` fix(bảo mật): ép unzipper ^0.12.5 — CVE-2026-59972 / GHSA-2756-j7rr-9464 (HIGH, Zip Slip)
+- `e4a6d85` test(xuất Excel): bản chụp khoá "groups" theo dòng thông tin mới; số tệp test trong README/tài liệu
+- `c5c1c9b` feat(báo giá): CINETOUR Số Ca trước Số Ngày; ô tích "Ẩn số tiền ở hàng nhóm"; dòng thông tin trong Excel giống lưới web
+
+## 2026-12-01
+
+- `22b4308` fix(bảo mật): ép cross-spawn ^7.1.2 — CVE-2026-137199 (CRITICAL, chèn lệnh qua cmd.exe trên Windows)
+- `03f3f7f` fix(xuất file + bộ lọc): file gửi khách ghi "BG" thay "NHÁP"; nút "Xóa tất cả" đổi thành "Xóa bộ lọc" và giữ năm đang xem
+
 ## 2026-11-26
 
+- `75ce0ff` docs(README): 390 tệp test backend
+- `09bd7f9` docs(CHANGELOG): sinh lại
 - `7192ea0` docs(số liệu): 194 tệp test web sau khi thêm test bộ chọn năm
 - `be769d1` feat(danh sách): cột Tổng chưa VAT, chữ NHÁP màu xám, bộ chọn năm + thanh cuộn ngang nổi ở mọi trang danh sách
 
