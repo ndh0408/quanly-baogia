@@ -140,3 +140,49 @@ describe("files#2 — thao tác tại chỗ lỗi vẫn phải nạp lại danh 
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 });
+
+// Chủ repo 2026-12-22: "bộ lọc theo từng năm … nhân sự thì cần".
+describe("chọn năm ở trang Nhân sự", () => {
+  const NAM = [{ value: 2027, count: 1 }, { value: 2026, count: 2 }];
+  const traTheoNam = (years: unknown) => listPersonnel.mockImplementation((async (...a: unknown[]) => {
+    const rows = a[5] === "2026" && a[0] ? [] : [TOT];
+    return { data: rows, meta: { total: rows.length, page: a[1], size: 50, pageCount: 1 }, summary: { salary: 0, pit: 0, taxableIncome: 0 }, years };
+  }) as never);
+  const ve = async (query = "") => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => { goc.render(<QueryClientProvider client={qc}><PersonnelPage me={ME as never} query={query} /></QueryClientProvider>); });
+    for (let i = 0; i < 8; i++) await act(cho);
+  };
+  const nut = () => [...document.querySelectorAll<HTMLButtonElement>(".chon-nam button")];
+  const bat = () => nut().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+  const goiCuoi = () => listPersonnel.mock.calls.at(-1) as unknown as unknown[];
+  beforeEach(() => localStorage.removeItem("quanly.nhanSu.nam"));
+  afterEach(() => { listPersonnel.mockImplementation(async () => traVe); localStorage.removeItem("quanly.nhanSu.nam"); });
+
+  it("hiện Tất cả · 2027 · 2026 kèm số; bấm năm thì hỏi máy chủ đúng năm đó, và lần mở sau vẫn nhớ", async () => {
+    traTheoNam(NAM); await ve();
+    expect(nut().map((b) => b.textContent)).toEqual(["Tất cả3", "20271", "20262"]);
+    expect([bat(), goiCuoi()[5]]).toEqual([["Tất cả3"], ""]);
+    await act(async () => { nut()[2].click(); await cho(); });
+    expect([bat(), goiCuoi()[5], goiCuoi()[1]]).toEqual([["20262"], "2026", 1]);
+    act(() => goc.unmount()); goc = createRoot(thung); listPersonnel.mockClear();
+    await ve();
+    expect((listPersonnel.mock.calls[0] as unknown as unknown[])[5], "mở lại: hỏi thẳng năm đã nhớ, không tải 'Tất cả' trước").toBe("2026");
+  });
+
+  it("năm đã nhớ không còn hồ sơ nào → tự về Tất cả, không để trang trống", async () => {
+    localStorage.setItem("quanly.nhanSu.nam", "2024");
+    traTheoNam(NAM); await ve();
+    expect([bat(), goiCuoi()[5], localStorage.getItem("quanly.nhanSu.nam")]).toEqual([["Tất cả3"], "", null]);
+  });
+
+  it("tìm không ra trong năm đang xem → nói rõ là trong năm nào, có nút tìm ở mọi năm", async () => {
+    localStorage.setItem("quanly.nhanSu.nam", "2026");
+    traTheoNam(NAM); await ve("Hồ Sơ");
+    expect(document.querySelector(".empty")?.textContent).toContain("trong năm 2026");
+    await act(async () => { [...document.querySelectorAll("button")].find((b) => b.textContent === "Tìm ở tất cả các năm")!.click(); await cho(); });
+    for (let i = 0; i < 5; i++) await act(cho);
+    expect(goiCuoi()[5]).toBe("");
+    expect(hangCua("Hồ Sơ Tốt")).toBeTruthy();
+  });
+});

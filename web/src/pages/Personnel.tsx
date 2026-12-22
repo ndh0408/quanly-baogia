@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-quer
 import { api, ApiError, type HangHdns, type HangNghiemThu, type Me, type Personnel, type Summary, type Employee, type Project } from "../lib/api";
 import { BangNghiemThu } from "../components/BangNghiemThu";
 import { HdnsCho } from "../components/HdnsCho";
+import { ChonNam, namHieuLuc, useNamDaNho, type MucNam } from "../components/ChonNam";
 import { goiYHoSo, hangCoNoiDung } from "../lib/nghiemThu";
 import { taiTep } from "../lib/taiTep";
 import { INPUT_FIELDS, FIELD_BY_KEY, GROUPS, TABLE_COLS, SORTABLE, statusClass, type FieldSource, type FieldEdit } from "../lib/fields";
@@ -92,11 +93,18 @@ export function PersonnelPage({ me, query, onQuery }: { me: Me; query: string; o
   // Tải qua TanStack Query (cache + dedupe + SSE invalidate). Ô tìm debounce 300ms như cũ.
   const debouncedQ = useDebouncedValue(query, query ? 300 : 0);
   useEffect(() => { setPage(1); }, [debouncedQ, sort, order]);
+  // "Thư mục theo năm" như Quản lý dự án / Hóa đơn. Lọc ở MÁY CHỦ (trang này phân trang + cộng tổng lương ở đó).
+  const [nam, ghiNam] = useNamDaNho("quanly.nhanSu.nam");
+  const chonNam = (y: string) => { ghiNam(y); setPage(1); };
   const { data, isPending, error, refetch } = useQuery({
-    queryKey: ["personnel", { q: debouncedQ, page, sort, order }],
-    queryFn: () => api.listPersonnel(debouncedQ, page, PAGE_SIZE, sort, order),
+    queryKey: ["personnel", { q: debouncedQ, page, sort, order, nam }],
+    queryFn: () => api.listPersonnel(debouncedQ, page, PAGE_SIZE, sort, order, nam),
     placeholderData: keepPreviousData,
   });
+  const cacNam: MucNam[] = (data?.years ?? []).map((x) => ({ nam: String(x.value), dem: x.count }));
+  // Năm đã nhớ không còn hồ sơ nào (xoá hết / sửa ngày làm việc) → về "Tất cả", đừng để trang trống mà không có nút nào sáng.
+  const namMat = !!nam && !!data && !namHieuLuc(nam, cacNam);
+  useEffect(() => { if (namMat) chonNam(""); });   // sau khi về "" thì namMat = false, không lặp
   const rows = data?.data ?? [];
   const meta = data?.meta ?? { total: 0, page: 1, pageCount: 1 };
   const summary: Summary = data?.summary ?? { salary: 0, pit: 0, taxableIncome: 0 };
@@ -269,13 +277,17 @@ export function PersonnelPage({ me, query, onQuery }: { me: Me; query: string; o
 
       {err && <div className="err">⚠ {err} <button className="btn btn-sm" onClick={() => refetch()}>Thử lại</button></div>}
 
+      <ChonNam cacNam={cacNam} nam={nam} chon={chonNam} tong={cacNam.reduce((s, x) => s + x.dem, 0)}
+        goiY={(n) => `Hồ sơ bắt đầu làm việc trong năm ${n} (chưa nhập ngày làm việc thì tính theo ngày tạo hồ sơ)`} />
+
       <HdnsCho q={debouncedQ} onLap={canCreate ? (h) => { setTuHdns(h); setEditing(null); } : undefined} />
 
       {loading ? (
         <div className="skeleton-wrap">{Array.from({ length: 6 }).map((_, i) => <div className="skeleton-row" key={i} />)}</div>
       ) : rows.length === 0 ? (
         <div className="empty">
-          {query ? "Không tìm thấy hồ sơ khớp." : "Chưa có hồ sơ nào."}
+          {query ? `Không tìm thấy hồ sơ khớp${nam ? ` trong năm ${nam}` : ""}.` : "Chưa có hồ sơ nào."}
+          {query && nam && <div style={{ marginTop: 12 }}><button type="button" className="btn" onClick={() => chonNam("")}>Tìm ở tất cả các năm</button></div>}
           {!query && canCreate && <div style={{ marginTop: 12 }}><button className="btn btn-primary" onClick={() => setEditing(null)}>+ Thêm hồ sơ</button></div>}
         </div>
       ) : isMobile ? (

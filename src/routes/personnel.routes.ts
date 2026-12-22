@@ -66,6 +66,8 @@ const ListQuery = z.object({
   // bấm sort trên các cột hiển thị tương ứng (Họ tên, MST, Lương, ngày làm việc).
   sort: z.enum(["createdAt", "fullName", "updatedAt", "salary", "taxCode", "workStart", "workEnd"]).default("createdAt"),
   order: z.enum(["asc", "desc"]).default("desc"),
+  // Bộ chọn năm ("thư mục theo năm" như các trang danh sách khác) — xem namHoSo ở personnelService.
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
 });
 
 // Route MỎNG: chỉ validate (+ cổng quyền) → gọi tầng service (logic/quyền dữ liệu/tính thuế/

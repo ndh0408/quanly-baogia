@@ -17,6 +17,7 @@ import { dsMauBangNoiBo, type MauBangNoiBo } from "../quoteUtils.js";
 import { storeProof, removeProof, readProofDataUrl } from "../paymentProof.js";
 import { encodePiiForWrite, decodePiiOnRead, decodePiiList, idCardLookupWhere, isPiiEncryptionEnabled } from "../piiFields.js";
 import { phanTrang } from "../pagination.js";
+import { khoangNamVN, namVN } from "../vnTime.js";
 
 type Action = "read" | "edit" | "delete"; // NGUYÊN TỬ: edit/delete riêng (trước gộp "manage")
 
@@ -147,11 +148,21 @@ function decorate<T extends { salary: unknown; projectCode: string | null; paidA
   };
 }
 
+/**
+ * NĂM của một hồ sơ (chủ repo 2026-12-22: trang Nhân sự cũng chọn được năm): năm bắt đầu làm việc; chưa nhập ngày làm việc
+ * thì năm tạo hồ sơ — hồ sơ nào cũng thuộc đúng một năm. `locNamHoSo` là cùng luật đó ở dạng điều kiện CSDL.
+ */
+const namHoSo = (r: { workStart: Date | null; createdAt: Date }) => namVN(r.workStart ?? r.createdAt);
+const locNamHoSo = (nam: number) => ({ OR: [{ workStart: khoangNamVN(nam) }, { workStart: null, createdAt: khoangNamVN(nam) }] });
+
 export async function listPersonnel(req: Request) {
-  const { q, page, size, sort, order } = req.query as any;
+  const { q, page, size, sort, order, year } = req.query as any;
   const where: Record<string, any> = {};
   // Phân quyền dữ liệu: ai KHÔNG có read:all (manager) chỉ thấy hồ sơ MÌNH tạo.
   if (!can(req.session, P.PERSONNEL_READ_ALL)) where.createdById = req.session.userId;
+  // Các nút năm đếm trên MỌI hồ sơ người này được thấy, không theo ô tìm: gõ tìm thì "thư mục" không nhảy số.
+  const phamVi = { ...where };
+  if (year) where.AND = [locNamHoSo(year)];
   // Tìm KHÔNG dấu / sai dấu trên cột searchText (fullName+projectName+projectCode+taxCode+phone+idCard).
   if (q) {
     // Tìm theo cột chuẩn-hoá HOẶC khớp CHÍNH XÁC số CCCD qua chỉ mục mù (khi đã bật mã hoá).
@@ -163,7 +174,7 @@ export async function listPersonnel(req: Request) {
   // thứ tự tuỳ ý, chỉ hàng cũ còn cột thô mới được xếp. Sắp trên giá trị ĐÃ GIẢI MÃ của toàn tập lọc
   // (đúng tập 2 cột mà tổng lương bên dưới vốn đã phải quét), rồi lấy trang theo id.
   const sapTheoLuongGiaiMa = sort === "salary" && isPiiEncryptionEnabled();
-  const [total, dataTheoCot, salaryRows] = await Promise.all([
+  const [total, dataTheoCot, salaryRows, ngayHoSo] = await Promise.all([
     prisma.personnelRecord.count({ where }),
     sapTheoLuongGiaiMa ? Promise.resolve(null) : prisma.personnelRecord.findMany({
       where, orderBy: { [sort]: order }, skip: (page - 1) * size, take: size, include: ownerSelect,
@@ -177,7 +188,11 @@ export async function listPersonnel(req: Request) {
     // báo lỗi vì phép tính vẫn "chạy được", chỉ ra số sai. Chỉ SELECT 2 cột (không phải cả hồ sơ) nên
     // rẻ ngay cả khi quét TOÀN BỘ tập lọc (không phân trang, vì tổng phải tính trên "toàn bộ lọc").
     prisma.personnelRecord.findMany({ where, select: { id: true, salary: true, salaryEnc: true } }),
+    prisma.personnelRecord.findMany({ where: phamVi, select: { workStart: true, createdAt: true } }),
   ]);
+  const demNam = new Map<number, number>();
+  for (const r of ngayHoSo) { const n = namHoSo(r); demNam.set(n, (demNam.get(n) ?? 0) + 1); }
+  const years = [...demNam.entries()].sort((a, b) => b[0] - a[0]).map(([value, count]) => ({ value, count }));
   // Giải mã tập lương MỘT lần, dùng chung cho nhánh sắp theo lương và phần cộng tổng (log lỗi của hàng
   // hỏng chỉ ghi một lần mỗi request). Qua decodePiiList (không ném): một hàng hỏng không làm sập cả
   // trang + tổng lương (FILE-12) — hàng đó tính như chưa có lương và mang cờ piiLoi.
@@ -215,7 +230,7 @@ export async function listPersonnel(req: Request) {
   // tổng (soát chéo files#1). Trước FILE-12 cả trang trả 500 nên người dùng biết có lỗi; sau FILE-12
   // tổng thiếu tiền mà trông như số thật. Giao diện dựa vào trường này để cảnh báo "tổng thiếu N hồ sơ".
   const summary = { salary: salarySum, pit: tax.pit ?? 0, taxableIncome: tax.taxableIncome ?? 0, piiLoi: luongDaGiai.filter((r) => r.loi).length };
-  return { ...phanTrang(decorated, total, page, size), summary };
+  return { ...phanTrang(decorated, total, page, size), summary, years };
 }
 
 // Danh sách DỰ ÁN (báo giá ĐÃ CHỐT) để CHỌN khi tạo hồ sơ — tự điền Tên dự án / Mã dự án /

@@ -189,6 +189,29 @@ describe.runIf(dbAvailable)("personnel module + RBAC (integration)", () => {
     expect(s.taxableIncome).toBe(s.salary + Math.round(s.salary / 9));
   });
 
+  it("CHỌN NĂM: theo ngày bắt đầu làm việc, chưa nhập thì theo ngày tạo (giờ VN); tổng lương theo năm; nút năm đếm trong phạm vi được thấy", async () => {
+    const tao = async (ten, them) => (await mgrB.post("/api/personnel").send(payload({ fullName: `${TAG} ${ten}`, ...them }))).body.id;
+    await tao("N25a", { salary: 900_000, workStart: "2025-01-01", workEnd: "2025-01-02" });
+    await tao("N25b", { salary: 1_800_000, workStart: "2025-12-31", workEnd: "2026-01-02" });
+    const trong = await tao("Nchua", { salary: 90_000 });
+    await prisma.personnelRecord.update({ where: { id: trong }, data: { createdAt: new Date("2024-12-31T17:30:00Z") } });   // 00:30 ngày 01/01/2025 ở VN
+    const doc = async (them = {}) => { const r = await mgrB.get("/api/personnel").query(them); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
+    const tatCa = await doc();
+    const nay = tatCa.data.find((x) => x.fullName === `${TAG} B1`).createdAt;
+    const namNay = new Date(new Date(nay).getTime() + 7 * 3600e3).getUTCFullYear();
+    expect(tatCa.years, "mới trước; chỉ hồ sơ của manager B").toEqual([{ value: namNay, count: 1 }, { value: 2025, count: 3 }]);
+    const n25 = await doc({ year: 2025, sort: "fullName", order: "asc" });
+    expect(n25.data.map((x) => x.fullName)).toEqual([`${TAG} N25a`, `${TAG} N25b`, `${TAG} Nchua`]);
+    expect(n25.meta.total).toBe(3);
+    expect(n25.summary.salary, "Σ lương chỉ của năm đang xem").toBe(2_790_000);
+    expect(n25.years, "nút năm không đổi số khi chọn năm / gõ tìm").toEqual(tatCa.years);
+    const tim = await doc({ year: 2025, q: `${TAG} N25b` });
+    expect(tim.data.map((x) => x.fullName)).toEqual([`${TAG} N25b`]);
+    expect(tim.years).toEqual(tatCa.years);
+    expect((await doc({ year: 2024 })).data).toEqual([]);
+    expect((await mgrB.get("/api/personnel").query({ year: "abc" })).status).toBe(400);
+  });
+
   it("manager A xóa hồ sơ của mình → 200, list KHÔNG còn (soft-delete ẩn)", async () => {
     const r = await mgrA.delete(`/api/personnel/${recAId}`);
     expect(r.status).toBe(200);

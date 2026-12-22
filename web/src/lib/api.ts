@@ -355,6 +355,8 @@ export type ListResult = {
   data: Personnel[];
   meta: { total: number; page: number; size: number; pageCount: number };
   summary: Summary;
+  /** Số hồ sơ theo năm (mọi hồ sơ được thấy, không theo ô tìm / năm đang chọn). Tuỳ chọn: máy chủ cũ không gửi. */
+  years?: { value: number; count: number }[];
 };
 
 export class ApiError extends Error {
@@ -600,8 +602,8 @@ export const api = {
     return m;
   },
   searchQuotes: (q: string) => req<{ results: { quotes?: { id: number; quoteNumber?: string; projectCode?: string | null; title: string; status: string }[] } }>(`/search?q=${encodeURIComponent(q)}&types=quote&limit=8`),
-  listPersonnel: (q = "", page = 1, size = 50, sort = "createdAt", order: "asc" | "desc" = "desc") =>
-    req<ListResult>(`/personnel?${new URLSearchParams({ q, page: String(page), size: String(size), sort, order })}`),
+  listPersonnel: (q = "", page = 1, size = 50, sort = "createdAt", order: "asc" | "desc" = "desc", year = "") =>
+    req<ListResult>(`/personnel?${new URLSearchParams({ q, page: String(page), size: String(size), sort, order, ...(year ? { year } : {}) })}`),
   createPersonnel: (data: Record<string, unknown>) => req<Personnel>("/personnel", { method: "POST", body: JSON.stringify(data) }),
   updatePersonnel: (id: number, data: Record<string, unknown>) => req<Personnel>(`/personnel/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deletePersonnel: (id: number) => req<{ ok: boolean }>(`/personnel/${id}`, { method: "DELETE" }),

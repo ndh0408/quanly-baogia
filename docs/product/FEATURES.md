@@ -527,6 +527,8 @@ Hệ thống làm được:
   tới khi có thông tin).
 - **Số hợp đồng tự cấp** (từ 2026-12-22) dạng `2026/12/001-GN`, `2026/12/001-CLF`: đếm riêng theo công ty và tháng bắt đầu làm, gõ tay
   được, trùng thì báo. Chỉ cấp khi có người Lưu hồ sơ — hồ sơ cũ không được cấp hồi tố.
+- **Chọn năm** (từ 2026-12-22) như các trang danh sách khác: năm bắt đầu làm việc, chưa nhập ngày làm việc thì năm tạo hồ sơ.
+  Tổng lương / thuế dưới bảng là của năm đang xem.
 - **HĐNS chờ lập hồ sơ** (từ 2026-12-22): hàng bảng nội bộ có chứng từ **HĐNS** hiện ở đầu trang Nhân sự, kể cả khi hàng chưa duyệt
   (hợp đồng thường làm trước khi duyệt chi); báo giá đã chốt thì bấm "Lập hồ sơ" là điền sẵn dự án, ngày, tiền. Một hàng nhiều người thì lập nhiều hồ sơ, đủ tiền thì hàng rời danh sách.
 - **Bảng nghiệm thu theo ca / ngày** (từ 2026-12-22) trong hồ sơ, in vào biên bản nghiệm thu (BBNT) của tệp hợp đồng. Bảng này được mã

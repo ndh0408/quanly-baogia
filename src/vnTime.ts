@@ -21,6 +21,8 @@ const nowVN = (d: Date = new Date()) => new Date(d.getTime() + BU_VN_MS);
 
 /** Năm theo lịch Việt Nam. Đây là năm dùng để khoá bộ đếm và để ghép vào mã. */
 export const namVN = (d?: Date) => nowVN(d).getUTCFullYear();
+/** Khoảng [đầu năm, đầu năm sau) theo giờ VN, để lọc ở CSDL khớp đúng `namVN`. */
+export const khoangNamVN = (nam: number) => ({ gte: new Date(`${nam}-01-01T00:00:00+07:00`), lt: new Date(`${nam + 1}-01-01T00:00:00+07:00`) });
 
 /**
  * NGÀY HÔM NAY THEO LỊCH VIỆT NAM, biểu diễn là NỬA ĐÊM UTC của ngày đó (MONEY-07 / XLSX-11).
