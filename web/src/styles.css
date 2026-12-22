@@ -3313,6 +3313,32 @@ button.qn-text:hover {
   outline: 1px dashed var(--gold-d);
   outline-offset: -2px;
 }
+/* COPY SỐ PO / SỐ HÓA ĐƠN / NGÀY… (chị Lan Anh 2026-12-07): bấm MỘT lần vào ô là chọn trọn nội dung, Ctrl+C là xong.
+   Hóa đơn đầu ra: ô sửa được (nhấp đúp vẫn mở ô nhập). Quản lý dự án: mọi cột bên phải bốn cột khoá — chỉ bốn cột đó
+   (td.mo-bg) còn mở báo giá. */
+.inv-table td.cell-edit,
+.proj-table tbody td:not(.mo-bg) {
+  -webkit-user-select: all;
+  user-select: all;
+}
+.inv-table td.cell-edit :is(input, select, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.proj-table tbody tr.qrow {
+  cursor: default;
+}
+.proj-table tbody td.mo-bg {
+  cursor: pointer;
+}
+.proj-table tbody td:not(.mo-bg) {
+  cursor: text;
+}
+/* Tiêu đề "Báo Giá (chưa VAT)" dài hơn cột khoá 116px → xuống dòng thay vì bị cắt "…". */
+.proj-table thead th:nth-child(4) {
+  white-space: normal;
+  line-height: 1.25;
+}
 /* Chrome/Edge tự hiện dd/mm/yyyy trong input ngày rỗng. Ẩn chữ này khi chưa focus để ô
    thật sự trống như các cột khác; icon lịch vẫn còn và khi bấm vào thì gợi ý ngày hiện lại. */
 .inv-table input.inv-date-empty:not(:focus)::-webkit-datetime-edit {
@@ -5932,6 +5958,23 @@ button.qn-text:hover {
 }
 .excel-table td.col-luu-kho {
   text-align: center;
+}
+/* TT CÓ THUẾ (2026-12-22): chỉ đọc, tự tính theo loại chứng từ — nền như ô Thành tiền để không ai bấm vào gõ. */
+.excel-table td.col-co-thue {
+  text-align: right;
+  white-space: nowrap;
+  padding: 4px 8px;
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+}
+/* Dòng TỔNG TIỀN cuối bảng Chi phí HCM / Phí khách hàng. */
+.excel-table tfoot tr.dong-tong td {
+  padding: 7px 8px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border-top: 2px solid var(--gold-d);
 }
 
 /* ── ẨN / HIỆN MENU TRÁI ở màn rộng (chủ repo 2026-10-07: "cho tôi thêm nút ẩn tắt cái menu") ──

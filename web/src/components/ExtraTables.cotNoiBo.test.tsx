@@ -55,7 +55,7 @@ describe("ExtraTables (Chi phí HCM · Phí khách hàng) bật cột nội bộ
     const s = { id: 1, templateId: 1, extraTables: [{ category: "hcm", templateId: 1, name: "HCM", items: [hang({ ns: "Anh Tuấn", chungTu: "VAT", luuKho: true, approved: true, ...daChi })] }] as unknown as ExtraTable[] };
     dung(s);
     moKhoi(0);
-    expect(sauGhiChu().slice(0, 6)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "LƯU KHO", "DUYỆT", "THANH TOÁN"]);
+    expect(sauGhiChu().slice(0, 7)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO", "DUYỆT", "THANH TOÁN"]);
     thanhToanChiXem();
     expect(oLuoi(0, "[data-f=\"ns\"]").value).toBe("Anh Tuấn");
     expect(oLuoi(0, "td.col-chung-tu select").value).toBe("VAT");
@@ -70,7 +70,7 @@ describe("ExtraTables (Chi phí HCM · Phí khách hàng) bật cột nội bộ
     const danhDau = vi.fn();
     dung({ id: 1, templateId: 1, extraTables: tables, _activeExtra: 1 }, danhDau);
     moKhoi(1);
-    expect(sauGhiChu().slice(0, 4)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "LƯU KHO"]);
+    expect(sauGhiChu().slice(0, 5)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO"]);
     expect(tieuDe()).toContain("THANH TOÁN");
     expect((oLuoi(0, "td.col-pay") as HTMLElement).textContent, "hàng chưa chi").toBe("—");
     chon(oLuoi(0, "td.col-chung-tu select"), "HDNS");
@@ -89,8 +89,7 @@ describe("HnTables (Báo giá Hà Nội) bật cột nội bộ thật", () => {
     const danhDau = vi.fn();
     act(() => { goc.render(<HnTables {...quyenThanhToanCu} moMacDinh tables={t} templates={MAU} companyId={1} editable onMarkDirty={danhDau} />); });
     const td = sauGhiChu();
-    expect(td.slice(0, 4)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "LƯU KHO"]);
-    expect(td.slice(0, 6)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "LƯU KHO", "DUYỆT", "THANH TOÁN"]);
+    expect(td.slice(0, 7)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO", "DUYỆT", "THANH TOÁN"]);
     thanhToanChiXem();
     expect(oLuoi(0, "[data-f=\"ns\"]").value).toBe("Chị Lan");
     chon(oLuoi(0, "td.col-chung-tu select"), "TM");

@@ -9,6 +9,7 @@ import type { DaChiTheoRid } from "../lib/daChiHang";
 import { sapMauHienThi, mauMacDinhMoi } from "../lib/thuTuMau";
 import { useGiuHangKhoa } from "../lib/giuHangKhoa";
 import { hoiDoiMauBoSoCa } from "../lib/soCa";
+import { tienCoThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
 
 // Port "Bảng nội bộ" (public/js/editor.js drawExtraTables). Mỗi LOẠI (HCM · HN · Phí KH) tách RIÊNG;
 // mỗi loại có N sheet (lưới ĐẦY ĐỦ như báo giá: template/công thức/nhóm/copy-paste/undo — qua GridTable)
@@ -37,12 +38,31 @@ export function extraTableSum(t: ExtraTable, usesDays?: boolean, usesShifts?: bo
   return (t?.items || []).reduce((acc, it) => {
     if (it.kind === "section" || it.kind === "subsection" || it.kind === "info") return acc;
     if (approvedOnly && !it.approved) return acc;
-    const qty = M.qtyForAmount(it), price = Number(it.unitPrice) || 0;
-    const days = usesDays !== false && it.days != null ? Number(it.days) : null;
-    const shifts = usesShifts !== false && it.shifts != null ? Number(it.shifts) : null;
-    const theoNgay = days && days > 0 ? qty * days : qty;   // cùng thứ tự nhân như trước khi có Số Ca
-    return acc + Math.round((shifts && shifts > 0 ? theoNgay * shifts : theoNgay) * price);
+    return acc + tienHang(it, usesDays, usesShifts);
   }, 0);
+}
+/** Thành tiền MỘT hàng nội bộ — cùng phép nhân cho tổng đã duyệt và tổng mọi hàng, để hai số luôn so được với nhau. */
+function tienHang(it: ItemK, usesDays?: boolean, usesShifts?: boolean): number {
+  const qty = M.qtyForAmount(it), price = Number(it.unitPrice) || 0;
+  const days = usesDays !== false && it.days != null ? Number(it.days) : null;
+  const shifts = usesShifts !== false && it.shifts != null ? Number(it.shifts) : null;
+  const theoNgay = days && days > 0 ? qty * days : qty;   // cùng thứ tự nhân như trước khi có Số Ca
+  return Math.round((shifts && shifts > 0 ? theoNgay * shifts : theoNgay) * price);
+}
+/**
+ * Tổng MỌI hàng của bảng (chị Lan Anh 2026-12-07: "hiện dòng tổng tiền bên dưới"), kể cả hàng chưa duyệt — chỉ để xem trên
+ * màn soạn. Số đổ sang Quản lý dự án vẫn là `extraTableSum` (chỉ hàng đã duyệt). `coThue`: cộng thuế theo loại chứng từ,
+ * hàng chưa chọn chứng từ thì cộng đúng thành tiền.
+ */
+export function tongMoiHang(t: ExtraTable, usesDays?: boolean, usesShifts?: boolean, vatPercent: number = VAT_MAC_DINH): { tong: number; coThue: number } {
+  let tong = 0, coThue = 0;
+  for (const it of t?.items || []) {
+    if (it.kind === "section" || it.kind === "subsection" || it.kind === "info") continue;
+    const tien = tienHang(it, usesDays, usesShifts);
+    tong += tien;
+    coThue += tienCoThue(tien, (it as unknown as Record<string, unknown>).chungTu, vatPercent) ?? tien;
+  }
+  return { tong, coThue };
 }
 
 // Sheet đã có người điền vào chưa? Dùng để quyết định có phải HỎI trước khi xoá: sheet mới tạo còn
@@ -136,7 +156,7 @@ export async function removeExtraTableAt(
 // Cột THANH TOÁN (2026-10-06): việc tích ĐÃ CHI + ảnh chứng từ ở trang Hóa đơn đầu vào của kế toán (InvoicesIn);
 // ở đây chỉ HIỆN đã chi chưa / ngày / ai tích (chủ repo: "cái thanh toán hiện đã thanh toán ở đây ngày như nào chứ")
 // — cột chỉ xem, không nút, không ghi gì vào hàng. Nguồn `daChi` (lib/daChiHang), thiếu thì cờ lớp phủ lúc nạp.
-export function ExtraTables({ sheet, templates, companyId, editable, editableCat, canApprove, moCotNoiBo = false, onMarkDirty, thanhChung, daChi }: {
+export function ExtraTables({ sheet, templates, companyId, editable, editableCat, canApprove, moCotNoiBo = false, onMarkDirty, thanhChung, daChi, vatPercent = VAT_MAC_DINH }: {
   sheet: Sheet; templates: EditorTemplate[]; companyId?: number; editable: boolean; canApprove: boolean;
   /** Hàng ĐÃ DUYỆT vẫn mở NS · Chứng từ · Lưu kho (chủ báo giá / người có quyền duyệt — khớp máy chủ). */
   moCotNoiBo?: boolean;
@@ -153,6 +173,8 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
   thanhChung?: ThanhChung;
   /** Trạng thái ĐÃ CHI từng hàng (phía "sheet" của useDaChiBaoGia) — cột Thanh toán chỉ xem. */
   daChi?: DaChiTheoRid | null;
+  /** % VAT của báo giá — cho cột "TT CÓ THUẾ" của hàng chứng từ VAT. */
+  vatPercent?: number;
 }) {
   const [, setTick] = useState(0);
   const trongPhamVi = (cat: string) => (editableCat ? editableCat(cat) : true);
@@ -232,7 +254,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
             const dangMo = mo[cat] ?? false;
             return (
               <KhoiSheet key={cat}
-                loai={cat} nhan={label} soSheet={idxs.length} tong={catTotal(cat)}
+                loai={cat} nhan={label} soSheet={idxs.length} tong={catTotal(cat)} nhanTong="CP đã duyệt"
                 duoiTong={<span className="muted">→ Quản lý dự án</span>}
                 dangSua={hasActive}
                 mo={dangMo}
@@ -242,7 +264,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                   if (dangMo && thanhChung?.dangLam === idLuoi(cat)) thanhChung.datDangLam("chinh", "Báo giá chính");
                   setMo((m) => ({ ...m, [cat]: !dangMo }));
                 }}
-                cacSheet={idxs.map((i, n) => ({ ten: tables[i].name || `Bảng ${n + 1}`, tong: extraTableSum(tables[i], coNgay(tables[i]), coCa(tables[i])) }))}
+                cacSheet={idxs.map((i, n) => ({ ten: tables[i].name || `Bảng ${n + 1}`, tong: tongMoiHang(tables[i], coNgay(tables[i]), coCa(tables[i])).tong, daDuyet: extraTableSum(tables[i], coNgay(tables[i]), coCa(tables[i])) }))}
                 giaiThich="Sheet đầy đủ như báo giá (mẫu · công thức · nhóm · copy/dán) nhưng KHÔNG xuất Excel. Tổng của loại này đổ riêng sang Quản lý dự án."
                 nutThem={suaDuoc(cat) ? <button type="button" className="btn btn-sm extra-add-in" data-cat={cat} onClick={() => addTable(cat)}>+ Thêm sheet</button> : null}
               >
@@ -265,7 +287,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                             muốn biết sheet nào góp bao nhiêu thì phải bấm qua từng tab rồi tự cộng
                             nhẩm. Người dùng báo: "mỗi cái chưa có tổng các sheet như báo giá".
                             Một sheet thì không in: "Tổng:" của loại ngay trên đã đúng bằng nó. */}
-                        {idxs.length > 1 && <span className="sheet-tab-tong" title="Tổng của sheet này">{M.fmtMoney(extraTableSum(tables[i], coNgay(tables[i]), coCa(tables[i])))}</span>}
+                        {idxs.length > 1 && <span className="sheet-tab-tong" title="CP đã duyệt của sheet này">{M.fmtMoney(extraTableSum(tables[i], coNgay(tables[i]), coCa(tables[i])))}</span>}
                         {/* onKeyDown chặn nổi bọt: nếu không, Enter trên nút xoá còn kích hoạt luôn
                             handler của tab cha ở trên → vừa xoá vừa đổi sheet trong một nhịp phím. */}
                         {suaDuoc(cat) && <button type="button" className="rm-tab" title="Xoá sheet nội bộ này"
@@ -312,6 +334,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                       moCotNoiBoKhiKhoa={moCotNoiBo}
                       payCol={t.category === "hcm" || t.category === "khach"} daChi={daChi}
                       groupSubtotal={!!t.groupSubtotal} onGroupSubtotal={(v) => { t.groupSubtotal = v; onChange(); }} onChange={onChange}
+                      vatPercent={vatPercent} dongTong={tongMoiHang(t, usesDays, usesShifts, vatPercent)}
                       sheetTotalLine={false} />
                   </div>
                 )}

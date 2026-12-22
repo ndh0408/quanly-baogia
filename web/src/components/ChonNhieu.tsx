@@ -51,7 +51,7 @@ export function ChonNhieu({ nhan, tuyChon, chon, onChange, tenCu = {}, ngung = 7
                   <label className="cn-dong">
                     <input name="chon" type="checkbox" checked={chon.includes(t.value)} onChange={() => bat(t.value)} />
                     <span className="cn-ten">{t.nhan}</span>
-                    {t.dem !== undefined && <span className="cn-dem" aria-label={`${t.dem} báo giá`}>{t.dem}</span>}
+                    {t.dem !== undefined && <span className="cn-dem" aria-label={`${t.dem} mục`}>{t.dem}</span>}
                   </label>
                 </li>
               ))}

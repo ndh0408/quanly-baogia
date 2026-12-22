@@ -120,7 +120,7 @@ describe("bảng nội bộ: cột NS · CHỨNG TỪ · LƯU KHO", () => {
   it("chỉ hiện khi bật cotNoiBo, đứng sau GHI CHÚ và trước DUYỆT", () => {
     moLuoiNoiBo([mk({ name: "Nước suối" })]);
     const td = tieuDe();
-    expect(td.slice(td.indexOf("GHI CHÚ"), td.indexOf("DUYỆT") + 1)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "LƯU KHO", "DUYỆT"]);
+    expect(td.slice(td.indexOf("GHI CHÚ"), td.indexOf("DUYỆT") + 1)).toEqual(["GHI CHÚ", "NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO", "DUYỆT"]);
   });
 
   it("lưới không bật (lưới chính) thì không có ba cột", async () => {

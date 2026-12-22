@@ -56,7 +56,7 @@ describe("InternalQuoteView — ba cột NS · CHỨNG TỪ · LƯU KHO (chỉ �
   it("tiêu đề cùng thứ tự / nhãn như lưới soạn: sau Thành tiền, trước Thanh toán", async () => {
     await mo();
     for (const i of [0, 1]) {
-      expect(tieuDe(i), `bảng ${i}`).toEqual(["Hạng mục", "SL", "Đơn giá", "Thành tiền", "NS", "CHỨNG TỪ", "LƯU KHO", "Thanh toán"]);
+      expect(tieuDe(i), `bảng ${i}`).toEqual(["Hạng mục", "SL", "Đơn giá", "Thành tiền", "NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO", "Thanh toán"]);
     }
   });
 
@@ -81,10 +81,10 @@ describe("InternalQuoteView — ba cột NS · CHỨNG TỪ · LƯU KHO (chỉ �
     // 2026-10-06: tích ĐÃ CHI + ảnh chứng từ rời màn này sang trang Hóa đơn đầu vào (kế toán, invoice:input:pay).
     // quote:internal:pay không còn mở nút "Thanh toán" nào — kể cả ở bảng Hà Nội.
     expect(thung.querySelectorAll("table button, table a"), "còn nút thanh toán trong bảng").toHaveLength(0);
-    // Mỗi hàng đủ 8 ô, dòng Tổng cũng phủ đủ 8 cột (không lệch cột Thanh toán sang dưới LƯU KHO).
-    for (const tr of hangs) expect(tr.querySelectorAll("td")).toHaveLength(8);
+    // Mỗi hàng đủ 9 ô (từ 2026-12-22 có thêm TT CÓ THUẾ), dòng Tổng cũng phủ đủ 9 cột.
+    for (const tr of hangs) expect(tr.querySelectorAll("td")).toHaveLength(9);
     const tong = [...bang(0).querySelectorAll("tfoot td")].reduce((n, td) => n + ((td as HTMLTableCellElement).colSpan || 1), 0);
-    expect(tong).toBe(8);
+    expect(tong).toBe(9);
   });
 
   it("cột Thanh toán chỉ là CHỮ từ lớp phủ khoản kế toán: '✓ Đã TT · ngày' + 📎; không mở được ảnh, câu chữ trỏ sang trang Hóa đơn đầu vào", async () => {
@@ -104,9 +104,9 @@ describe("InternalQuoteView — ba cột NS · CHỨNG TỪ · LƯU KHO (chỉ �
     expect(thung.textContent).not.toMatch(/đánh dấu thanh toán từng hàng/);
   });
 
-  it("bảng rỗng: ô \"(không có hàng)\" phủ đủ cả tám cột", async () => {
+  it("bảng rỗng: ô \"(không có hàng)\" phủ đủ cả chín cột", async () => {
     await mo(undefined, (q) => { q.hnTables = [{ templateId: 1, name: "HN", items: [] }]; });
-    expect(bang(1).querySelector("tbody td")?.getAttribute("colspan")).toBe("8");
+    expect(bang(1).querySelector("tbody td")?.getAttribute("colspan")).toBe("9");
   });
 
   it("điện thoại: bảng nằm trong khung cuộn ngang .list-wrap (thêm ba cột không bóp méo cột tiền)", async () => {

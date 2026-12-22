@@ -8,6 +8,7 @@ import { nhomHoaDon, tienCoVat, nhanHangMuc } from "../lib/hoaDonChia";
 import { BangCuonNgang } from "../components/BangCuonNgang";
 import { ChonNam, demTheoNam, namHieuLuc, useNamDaNho } from "../components/ChonNam";
 import { GOI_Y_XOA_LOC } from "../lib/locDanhSach";
+import { linkBaoGia, dangBoiDen } from "../lib/moBaoGia";
 
 // Trang HÓA ĐƠN (kế toán) — thay bảng Excel theo dõi hóa đơn. CÙNG NGUỒN dữ liệu với Quản lý dự án
 // (QuoteSheet): kế toán NHẬP ở đây → trang Dự án THAM CHIẾU (read-only). Mỗi sheet đã chốt = 1 dòng.
@@ -63,6 +64,7 @@ type Row = {
   subtotal: number;   // TRƯỚC VAT — tổng thành tiền các sheet của mã
   amount: number;     // SAU VAT — tienCoVat(subtotal, VAT của báo giá)
   sheetNames: string[];   // tên các sheet của hóa đơn
+  sheetIds: (number | null)[];   // id từng sheet, cùng thứ tự với hangMuc — bấm dòng nào mở đúng sheet đó
   hangMuc: string[];      // HẠNG MỤC tự sinh, mỗi sheet một dòng con: "<tiêu đề rút gọn | tiêu đề>_<tên sheet>"
   invoiceDesc: string | null; poNumber: string | null; invoiceCompany: string | null;
   invoiceNo: string | null; invoiceDate: string | null; paymentMethod: string | null;
@@ -85,6 +87,7 @@ export function buildRows(quotes: ProjectQuote[]): Row[] {
       out.push({
         key: chia ? `${q.id}-hd${hd.so}` : `${q.id}-${i}`, q, code: hd.code, sheetId: sh.id || null,
         subtotal: hd.subtotal, amount: hd.amount, sheetNames: hd.sheets.map((x) => x.sh.name || `Sheet ${x.i + 1}`),
+        sheetIds: hd.sheets.map((x) => x.sh.id ?? null),
         hangMuc: hd.sheets.map((x) => nhanHangMuc(q, x.sh, x.i)),
         invoiceDesc: sh.invoiceDesc || null, poNumber: sh.poNumber || null,
         invoiceCompany: sh.invoiceCompany || null, invoiceNo: sh.invoiceNo || null,
@@ -100,14 +103,14 @@ export function buildRows(quotes: ProjectQuote[]): Row[] {
 }
 
 /** Sheet Để sau / Không xuất của các báo giá đã chốt — nhóm riêng dưới bảng hóa đơn để kế toán biết còn phải xuất. */
-export type HeldRow = { key: string; q: ProjectQuote; code: string; name: string; subtotal: number; amount: number; hold: "later" | "skip" };
+export type HeldRow = { key: string; q: ProjectQuote; sheetId: number | null; code: string; name: string; subtotal: number; amount: number; hold: "later" | "skip" };
 export function buildHeld(quotes: ProjectQuote[]): HeldRow[] {
   const out: HeldRow[] = [];
   for (const q of quotes) {
     if (q.status !== "converted") continue;
     const { deSau, khongXuat } = nhomHoaDon(q);
     const day = (ds: typeof deSau, hold: "later" | "skip") => ds.forEach((x) => out.push({
-      key: `${q.id}-${hold}-${x.i}`, q, code: x.code, name: x.sh.name || `Sheet ${x.i + 1}`,
+      key: `${q.id}-${hold}-${x.i}`, q, sheetId: x.sh.id || null, code: x.code, name: x.sh.name || `Sheet ${x.i + 1}`,
       subtotal: Number(x.sh.subtotal) || 0, amount: tienCoVat(Number(x.sh.subtotal) || 0, q.vatPercent), hold,
     }));
     day(deSau, "later"); day(khongXuat, "skip");
@@ -401,8 +404,8 @@ export function InvoicesPage({ me }: { me: Me }) {
             <tbody>
               {ds.map((h) => (
                 <tr key={h.key} className="qrow" tabIndex={0} title="Bấm để mở báo giá"
-                    onClick={() => { location.hash = "#/quotes/" + h.q.id; }}
-                    onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) location.hash = "#/quotes/" + h.q.id; }}>
+                    onClick={() => { if (!dangBoiDen()) location.hash = linkBaoGia(h.q.id, h.sheetId); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) location.hash = linkBaoGia(h.q.id, h.sheetId); }}>
                   <td><strong>{h.q.customerName || h.q.customerCode || tieuDeHienThi(h.q)}</strong></td>
                   <td>{h.code}</td>
                   <td>{h.name}</td>
@@ -521,8 +524,9 @@ export function InvoicesPage({ me }: { me: Me }) {
                           {i === 0 && cu && <div className="muted inv-hm-cu" title="Hạng mục kế toán gõ trước khi hạng mục tự sinh — giữ để không mất thông tin">ghi cũ: {cu}</div>}
                         </td>
                       );
-                      const moBaoGia = { title: "Bấm để mở báo giá",
-                        onClick: (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest("button,a,input,select,[data-edit]")) return; location.hash = "#/quotes/" + r.q.id; } };
+                      // Hóa đơn gom nhiều sheet: dòng con thứ i mở đúng sheet thứ i của hóa đơn.
+                      const moBaoGia = (sheetId: number | null) => ({ title: "Bấm để mở báo giá",
+                        onClick: (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest("button,a,input,select,[data-edit]") || dangBoiDen()) return; location.hash = linkBaoGia(r.q.id, sheetId); } });
                       const truocHm = [
                         <td title={r.q.title}><strong>{r.q.customerName || r.q.customerCode || tieuDeHienThi(r.q)}</strong></td>,
                         <td>{r.q.customerCode || dash}</td>,
@@ -532,8 +536,8 @@ export function InvoicesPage({ me }: { me: Me }) {
                         </td>,
                       ];
                       return [
-                        <tr key={r.key} className="qrow" tabIndex={0} {...moBaoGia}
-                            onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) location.hash = "#/quotes/" + r.q.id; }}>
+                        <tr key={r.key} className="qrow" tabIndex={0} {...moBaoGia(r.sheetIds[0] ?? null)}
+                            onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) location.hash = linkBaoGia(r.q.id, r.sheetIds[0]); }}>
                           {truocHm.map(gop)}
                           {oHangMuc(0)}
                           {[
@@ -575,7 +579,7 @@ export function InvoicesPage({ me }: { me: Me }) {
                           ].map((el, k) => gop(el, k + truocHm.length + 1))}
                         </tr>,
                         ...r.hangMuc.slice(1).map((_, j) => (
-                          <tr key={`${r.key}-hm${j + 1}`} className="qrow inv-hm-dong" {...moBaoGia}>{oHangMuc(j + 1)}</tr>
+                          <tr key={`${r.key}-hm${j + 1}`} className="qrow inv-hm-dong" {...moBaoGia(r.sheetIds[j + 1] ?? null)}>{oHangMuc(j + 1)}</tr>
                         )),
                       ];
                     })}

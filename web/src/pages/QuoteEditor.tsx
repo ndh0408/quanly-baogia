@@ -18,6 +18,7 @@ import { coSauNhapExcel, tbNhapTuBatNhom } from "../lib/khoaThanhTienNhom";
 import { giuBanNhap } from "../lib/pendingQuote";
 import { khoaBanNhap, ghiBanNhap, docBanNhap, xoaBanNhap, donBanNhapQuaHan, chuyenBanNhapCu } from "../lib/localDraft";
 import { useTrangAnToan } from "../lib/phienBan";
+import { sheetTuHash, viTriSheet } from "../lib/moBaoGia";
 import { sapMauHienThi, mauMacDinhMoi } from "../lib/thuTuMau";
 import { useDaChiBaoGia } from "../lib/daChiHang";
 import { demHangCoSoCa } from "../lib/soCa";
@@ -657,7 +658,8 @@ export function QuoteEditorPage({ me, quoteId, isNew }: { me: Me; quoteId?: numb
             if (bo) xoaBanNhap(khoaXd);
           }
         }
-        (q as QuoteFull & { _activeSheet: number })._activeSheet = 0;
+        // Bấm một dòng ở Quản lý dự án / Hóa đơn → mở ĐÚNG sheet của dòng đó (lib/moBaoGia: #/quotes/12?sheet=345).
+        (q as QuoteFull & { _activeSheet: number })._activeSheet = isNew ? 0 : viTriSheet(q.sheets as { id?: number }[], sheetTuHash(location.hash));
         stampKeys(q);
         qRef.current = q;
         vanTayMainRef.current = vanTayMay;
@@ -1606,7 +1608,7 @@ Lý do (không bắt buộc):`,
           </div>
         )}
 
-        <ExtraTables key={`extra-sheet-${activeSheet._k}`} sheet={activeSheet as Parameters<typeof ExtraTables>[0]["sheet"]} templates={templates} companyId={q.companyId} editable={coSuaGiDo && !saving} editableCat={(cat) => phamVi.includes(cat as QuoteScope)} canApprove={hasPerm("quote:internal:approve")} moCotNoiBo={!laPhu || hasPerm("quote:internal:approve")} onMarkDirty={mark} thanhChung={{ dock: oDock, dangLam: luoiDangLam.id, datDangLam }} daChi={daChi?.sheet} />
+        <ExtraTables key={`extra-sheet-${activeSheet._k}`} sheet={activeSheet as Parameters<typeof ExtraTables>[0]["sheet"]} templates={templates} companyId={q.companyId} editable={coSuaGiDo && !saving} editableCat={(cat) => phamVi.includes(cat as QuoteScope)} canApprove={hasPerm("quote:internal:approve")} moCotNoiBo={!laPhu || hasPerm("quote:internal:approve")} onMarkDirty={mark} thanhChung={{ dock: oDock, dangLam: luoiDangLam.id, datDangLam }} daChi={daChi?.sheet} vatPercent={Number(q.vatPercent) || 0} />
 
         {/* BÁO GIÁ HÀ NỘI — cấp BÁO GIÁ, không thuộc trang nào (Quote.hnTables, từ 2026-09-15).
             Cùng một component với màn của account Hà Nội: hai bên phải thấy ĐÚNG một thứ.
@@ -1617,7 +1619,7 @@ Lý do (không bắt buộc):`,
             ở dưới nữa. Người dùng hỏi thẳng: "Account đang làm sao không nằm cùng với hà nội luôn
             đi". Nay trạng thái nằm trên TIÊU ĐỀ (liếc thấy cả khi khối đang đóng), còn giao việc /
             duyệt / trả lại nằm trong THÂN (hành động thì mở ra mới làm). */}
-        <HnTables tables={hnTables} templates={templates} companyId={q.companyId} daChi={daChi?.hn}
+        <HnTables tables={hnTables} templates={templates} companyId={q.companyId} daChi={daChi?.hn} vatPercent={Number(q.vatPercent) || 0}
           editable={coScope("hanoi") && !saving}
           canApprove={duyetHn} onMarkDirty={mark}
           cheDo="chu" moCotNoiBo={hasPerm("quote:hn:manage") && !laPhu}

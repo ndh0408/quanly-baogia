@@ -8,6 +8,7 @@
 import { prisma } from "../db.js";
 import { logger } from "../logger.js";
 import { computeQuoteTotals } from "../money.js";
+import { thueTncn } from "../../shared/thue-chi.js";
 
 // `codeLabel` + `sheetCode` sống ở src/quoteCode.ts (thuần, không Prisma) và được re-export ở đây
 // để mọi nơi đang `import ... from "./projectRef.js"` không phải đổi.
@@ -206,6 +207,6 @@ export async function buildProjectRef(codes: Array<string | null | undefined>): 
 export function computeTax(salary: number | null | undefined): { pit: number | null; taxableIncome: number | null } {
   const s = salary == null ? null : Number(salary);
   if (s == null || !isFinite(s)) return { pit: null, taxableIncome: null };
-  const pit = Math.round(s / 9);
+  const pit = thueTncn(s);   // một công thức với cột "Thành tiền có thuế" của khoản HĐNS
   return { pit, taxableIncome: s + pit };
 }

@@ -22,8 +22,13 @@ import * as M from "../lib/quoteMath";
    `extra-cat-total`) — CSS nền ở public/style.css đang ĐÓNG BĂNG, và
    `AccountHnView.tongdongbo.test.tsx` đọc `.extra-cat-grouphead` để so số sheet. */
 
-/** Từ bao nhiêu sheet trở lên thì mới dựng bảng tổng — xem `BangTongLuong`. */
+/** Từ bao nhiêu sheet trở lên thì mới dựng bảng tổng — xem `BangTongLuong`. Luồng có duyệt từng hàng (Chi phí HCM · Phí
+ *  khách hàng, `daDuyet` có mặt) dựng ngay từ MỘT sheet: ở đó bảng nói thêm một thứ tiêu đề không có — tổng mọi hàng cạnh
+ *  phần đã duyệt (chị Lan Anh 2026-12-07: "1 sheet hiện giờ ko thể hiện lên tổng cp"). */
 const NGUONG_BANG_TONG = 2;
+
+/** Một dòng của bảng tổng. `daDuyet` có mặt = luồng duyệt từng hàng → thêm cột "CP đã duyệt". */
+export type DongTong = { ten: string; tong: number; daDuyet?: number };
 
 export function KhoiSheet({
   loai,
@@ -39,6 +44,7 @@ export function KhoiSheet({
   phuHieu,
   dieuKhien,
   cacSheet,
+  nhanTong,
   children,
 }: {
   /** hcm | khach | hanoi — quyết định màu badge (CSS nền đã có sẵn ba màu). */
@@ -64,10 +70,12 @@ export function KhoiSheet({
   dieuKhien?: ReactNode;
   /** Tên + tổng của TỪNG sheet trong luồng, để dựng bảng tổng giống hệt "Tổng báo giá (N sheet)"
    *  của báo giá chính. Xem `BangTongLuong` bên dưới về lý do chỉ hiện khi có từ 2 sheet. */
-  cacSheet?: { ten: string; tong: number }[];
+  cacSheet?: DongTong[];
+  /** Nhãn trước số tiền trên tiêu đề ("CP đã duyệt"). Có nhãn = số này KHÁC số trong bảng tổng nên luôn hiện, kể cả khi mở. */
+  nhanTong?: string;
   children?: ReactNode;
 }) {
-  const coBangTong = !!cacSheet && cacSheet.length >= NGUONG_BANG_TONG;
+  const coBangTong = !!cacSheet && cacSheet.length >= (cacSheet.some((s) => s.daDuyet !== undefined) ? 1 : NGUONG_BANG_TONG);
   return (
     <div className={`extra-cat-group khoi-sheet${dangSua && mo ? " is-active" : ""}${mo ? " dang-mo" : ""}`}>
       <div className="extra-cat-grouphead">
@@ -80,7 +88,7 @@ export function KhoiSheet({
                  · ĐÓNG → ở đây, vì đó là cả mục đích của việc gập (không mở vẫn biết bao nhiêu);
                  · MỞ + có bảng tổng → trong bảng, ngay dưới những con số mà nó cộng.
                 Mở mà in cả hai là lặp đúng kiểu người dùng đã kêu rườm rà. */}
-            {soSheet > 0 && !(mo && coBangTong) && <> · <strong>{M.fmtMoney(tong)}</strong> {duoiTong}</>}
+            {soSheet > 0 && (nhanTong || !(mo && coBangTong)) && <> · {nhanTong ? `${nhanTong}: ` : ""}<strong>{M.fmtMoney(tong)}</strong> {duoiTong}</>}
             {/* Thẻ trạng thái nằm TRONG nút gập, ngay sau số tiền — cùng một cụm với tên khối.
                 Để ngoài thì nó bị đẩy dạt sang phải cạnh "+ Thêm sheet" và đọc ra như thể thuộc
                 về cái nút ấy. Thẻ chỉ là chữ, không bấm được, nên nằm trong <button> vô hại. */}
@@ -94,7 +102,7 @@ export function KhoiSheet({
           {dieuKhien}
           {giaiThich && <div className="khoi-sheet-note muted">{giaiThich}</div>}
           {children}
-          {coBangTong && cacSheet && <BangTongLuong nhan={nhan} cacSheet={cacSheet} tong={tong} />}
+          {coBangTong && cacSheet && <BangTongLuong nhan={nhan} cacSheet={cacSheet} />}
         </>
       )}
     </div>
@@ -108,26 +116,32 @@ export function KhoiSheet({
 
    KHÔNG có VAT: đây là chi phí nội bộ, con số đổ sang Quản lý dự án là số trần (xem extraTableSum).
 
-   CHỈ hiện khi có TỪ 2 SHEET. Một sheet thì bảng này là một dòng cộng với một dòng tổng bằng đúng
-   dòng đó — và bằng luôn con số đã ghi ở tiêu đề khối. In lại lần thứ ba là quay về đúng chỗ người
-   dùng đã kêu rườm rà (số 4.204.000 từng hiện 3 lần trên một màn). */
-function BangTongLuong({ nhan, cacSheet, tong }: { nhan: string; cacSheet: { ten: string; tong: number }[]; tong: number }) {
+   Luồng KHÔNG duyệt từng hàng (Hà Nội ở đây): CHỈ hiện khi có TỪ 2 SHEET. Một sheet thì bảng này là một dòng cộng với một
+   dòng tổng bằng đúng dòng đó — và bằng luôn con số đã ghi ở tiêu đề khối. In lại lần thứ ba là quay về đúng chỗ người
+   dùng đã kêu rườm rà (số 4.204.000 từng hiện 3 lần trên một màn).
+
+   Luồng CÓ duyệt (2026-12-22): hai cột — Tổng (mọi hàng) và CP đã duyệt (số đổ sang Quản lý dự án) — và hiện cả khi có một
+   sheet. */
+function BangTongLuong({ nhan, cacSheet }: { nhan: string; cacSheet: DongTong[] }) {
+  const coDuyet = cacSheet.some((s) => s.daDuyet !== undefined);
+  const cong = (f: (s: DongTong) => number) => cacSheet.reduce((a, s) => a + f(s), 0);
   return (
     <div className="khoi-sheet-tong">
       <h4>Tổng {nhan} ({cacSheet.length} sheet)</h4>
       <table className="summary-table">
-        <thead><tr><th scope="col">STT</th><th scope="col">Sheet</th><th scope="col" style={{ textAlign: "right" }}>Tổng (VNĐ)</th></tr></thead>
+        <thead><tr><th scope="col">STT</th><th scope="col">Sheet</th><th scope="col" style={{ textAlign: "right" }}>Tổng (VNĐ)</th>{coDuyet && <th scope="col" style={{ textAlign: "right" }}>CP đã duyệt (VNĐ)</th>}</tr></thead>
         <tbody>
           {cacSheet.map((s, i) => (
             <tr key={i}>
               <td style={{ textAlign: "center" }}>{i + 1}</td>
               <td>{s.ten}</td>
               <td style={{ textAlign: "right" }}>{M.fmtMoney(s.tong)}</td>
+              {coDuyet && <td style={{ textAlign: "right" }}>{M.fmtMoney(s.daDuyet ?? 0)}</td>}
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr><td colSpan={2}><strong>Tổng cộng</strong></td><td style={{ textAlign: "right" }}><strong>{M.fmtMoney(tong)}</strong></td></tr>
+          <tr><td colSpan={2}><strong>Tổng cộng</strong></td><td style={{ textAlign: "right" }}><strong>{M.fmtMoney(cong((s) => s.tong))}</strong></td>{coDuyet && <td style={{ textAlign: "right" }}><strong>{M.fmtMoney(cong((s) => s.daDuyet ?? 0))}</strong></td>}</tr>
         </tfoot>
       </table>
     </div>

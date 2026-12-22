@@ -80,7 +80,7 @@ export function mauBangHn(t: { templateId?: number }, templates: EditorTemplate[
 }
 
 export function HnTables({ tables, templates, companyId, editable, canApprove, onMarkDirty, moMacDinh = false, thanhChung, phuHieu, dieuKhien, daChi,
-  cheDo = "chu", moCotNoiBo = false, onHanhDong, dangXuLy = false, dongBo }: {
+  cheDo = "chu", moCotNoiBo = false, onHanhDong, dangXuLy = false, dongBo, vatPercent }: {
   /** Mảng bảng HN — MUTATE TẠI CHỖ, đúng quy ước state của editor (qRef giữ object, không copy). */
   tables: HnTable[];
   templates: EditorTemplate[];
@@ -110,6 +110,8 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
   dangXuLy?: boolean;
   /** Đổi giá trị khi nơi gọi vừa GỘP trạng thái mới từ máy chủ vào `tables` (không thay mảng) — chụp lại các hàng khoá. */
   dongBo?: unknown;
+  /** % VAT của báo giá — cho cột "TT CÓ THUẾ" của hàng chứng từ VAT. */
+  vatPercent?: number;
 }) {
   const [, setTick] = useState(0);
   const redraw = () => setTick((t) => t + 1);
@@ -287,7 +289,7 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
             oDuyet={(i) => oDuyet(t.items[i] as unknown as HangHn)}
             duyetSig={`${cheDo}|${!!onHanhDong}|${dangXuLy}`}
             groupSubtotal={!!t.groupSubtotal} onGroupSubtotal={(v) => { t.groupSubtotal = v; onChange(); }} onChange={onChange}
-            sheetTotalLine={false}
+            sheetTotalLine={false} vatPercent={vatPercent}
             dock={thanhChung ? thanhChung.dock : undefined}
             anThanhThem={!!thanhChung && thanhChung.dangLam !== ID_LUOI}
             onDangDung={thanhChung ? () => thanhChung.datDangLam(ID_LUOI, `Hà Nội · ${t.name || `Bảng ${ai + 1}`}`) : undefined} />

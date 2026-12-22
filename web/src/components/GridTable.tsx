@@ -4,6 +4,7 @@ import { toast, useEscClose, confirmModal } from "../lib/ui";
 import * as M from "../lib/quoteMath";
 import { evalFormula, type FormulaRefs } from "../lib/formula";
 import { type ItemK, nextK, autoGrow, chuaDoCao, caretIndexAtPoint, dangGoIME, CHUNG_TU, COT_NOI_BO } from "../lib/gridShared";
+import { tienCoThue, nhanThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
 import { parseClipboardTSV, cellsToTSV, cellsToHTML, parseLooseNumber, parseLooseDecimal, suyQuyUocSo, parseTheoQuyUoc, khopQuyUoc, giaTriGocTuHtml, quyUocTheoGiaTriGoc, soMoHoNghin, khopCotThanhTien, laPhanTram, chuKhongRaSo, coBoiSo, type QuyUocSo, reconstructExportRows, looksLikeExportPaste, isHeaderRow, headerToRoles, retargetPastedFormulas, shiftFormulaRefs, adjustRefsForRowEdit } from "../lib/clipboard";
 import { loadCatalog, searchEntries, dimLabel, fillItemFromEntry, type VenueEntry } from "../lib/venueCatalog";
 import { VenuePicker } from "./VenuePicker";
@@ -60,8 +61,13 @@ export type GridTableProps = {
    *  (chưa nạp / nạp lỗi) → đọc cờ lớp phủ máy chủ gắn trên hàng lúc nạp báo giá (`paid`/`paidAt`/`hasPaidProof`). */
   daChi?: DaChiTheoRid | null;
   /** Ba cột CHỈ của bảng nội bộ (Chi phí HCM · Phí khách hàng · Hà Nội) — người dùng yêu cầu 2026-09-25:
-   *  NS (chữ tự do như ô ghi chú) · CHỨNG TỪ (VAT / HĐNS / TM) · LƯU KHO (tích chọn). Lưới chính không bật. */
+   *  NS (chữ tự do như ô ghi chú) · CHỨNG TỪ (VAT / HĐNS / TM) · LƯU KHO (tích chọn). Lưới chính không bật.
+   *  Kèm cột CHỈ ĐỌC "TT CÓ THUẾ" ngay sau CHỨNG TỪ — thuế suy từ loại chứng từ (shared/thue-chi). */
   cotNoiBo?: boolean;
+  /** % VAT của báo giá — chỉ dùng cho cột "TT CÓ THUẾ" của hàng chứng từ VAT. Vắng = VAT_MAC_DINH. */
+  vatPercent?: number;
+  /** Dòng TỔNG TIỀN cuối bảng (Chi phí HCM / Phí khách hàng): cộng MỌI hàng, kể cả hàng chưa duyệt. */
+  dongTong?: { tong: number; coThue: number };
   groupSubtotal: boolean;
   onGroupSubtotal?: (v: boolean) => void;
   showImages?: boolean;            // BẬT cột "Hình ảnh" (ảnh mỗi hạng mục, xuất Excel)
@@ -279,7 +285,7 @@ const CAT_DA_XONG = new Set<string>();
 
 function GridTableInner(props: GridTableProps) {
   const { khoaHang, moCotNoiBoKhiKhoa, oDuyet, duyetSig } = props;
-  const { items, usesDays, usesShifts = false, showDetail, addrDetail, numberSubs, editable, internalNote, approveCol, canApprove, payCol, daChi, cotNoiBo, groupSubtotal, onGroupSubtotal, showImages, onShowImages, hideGroupAmounts = false, onHideGroupAmounts, onChange, fxBar, clfTheme, dock, sheetTotalLine, anThanhThem, onDangDung } = props;
+  const { items, usesDays, usesShifts = false, showDetail, addrDetail, numberSubs, editable, internalNote, approveCol, canApprove, payCol, daChi, cotNoiBo, groupSubtotal, onGroupSubtotal, showImages, onShowImages, hideGroupAmounts = false, onHideGroupAmounts, onChange, fxBar, clfTheme, dock, sheetTotalLine, anThanhThem, onDangDung, vatPercent = VAT_MAC_DINH, dongTong } = props;
   const keepDetailSlot = addrDetail ?? showDetail;   // chừa chỗ trong sơ đồ địa chỉ ô (xem prop)
   const idLyDoKhoaNhom = useId();   // nối ô tích "Thành Tiền nhóm" với dòng giải thích khi bị khoá (nhiều lưới/trang → id riêng)
   // Ngăn xếp undo/redo RIÊNG của lưới này (xem web/src/lib/gridUndo.ts — phần thuần, có bài kiểm).
@@ -2688,7 +2694,7 @@ function GridTableInner(props: GridTableProps) {
       { ideal: 140, floor: 96 },                                 // THÀNH TIỀN
       { ideal: 150, floor: 96 },                                 // GHI CHÚ
       ...(internalNote ? [{ ideal: 150, floor: 96 }] : []),      // GHI CHÚ NỘI BỘ
-      ...(cotNoiBo ? [{ ideal: 130, floor: 90 }, { ideal: 100, floor: 84 }, { ideal: 90, floor: 72 }] : []),   // NS · CHỨNG TỪ · LƯU KHO
+      ...(cotNoiBo ? [{ ideal: 130, floor: 90 }, { ideal: 100, floor: 84 }, { ideal: 130, floor: 92 }, { ideal: 90, floor: 72 }] : []),   // NS · CHỨNG TỪ · TT CÓ THUẾ · LƯU KHO
       ...(showImages ? [{ ideal: 150, floor: 110 }] : []),       // HÌNH ẢNH — thumbnail 44px + nút
       ...(approveCol ? [{ ideal: 120, floor: 92 }] : []),        // DUYỆT
       ...(payCol ? [{ ideal: 140, floor: 104 }] : []),           // THANH TOÁN
@@ -2738,7 +2744,7 @@ function GridTableInner(props: GridTableProps) {
     const amount = w(fixed[k++]);
     const notes = w(fixed[k++]);
     const internal = internalNote ? w(fixed[k++]) : 0;
-    const noiBo = cotNoiBo ? [w(fixed[k++]), w(fixed[k++]), w(fixed[k++])] : [];
+    const noiBo = cotNoiBo ? COT_NOI_BO.map(() => w(fixed[k++])) : [];
     const images = showImages ? w(fixed[k++]) : 0;
     const approve = approveCol ? w(fixed[k++]) : 0;
     const pay = payCol ? w(fixed[k++]) : 0;
@@ -2799,10 +2805,10 @@ function GridTableInner(props: GridTableProps) {
 
   // ── derived ───────────────────────────────────────────────────────────────────
   const sectionSum = tinhTongNhom().tong;
-  const extraCols = (internalNote ? 1 : 0) + (cotNoiBo ? 3 : 0) + (approveCol ? 1 : 0) + (payCol ? 1 : 0);
+  const extraCols = (internalNote ? 1 : 0) + (cotNoiBo ? COT_NOI_BO.length : 0) + (approveCol ? 1 : 0) + (payCol ? 1 : 0);
   const infoColspan = 6 + (showDetail ? 1 : 0) + (usesDays ? 1 : 0) + (usesShifts ? 1 : 0) + extraCols;
   // Chữ ký dòng cho DongNho: cấu hình cột (đổi là vẽ lại MỌI dòng) + mọi trường dòng hiển thị.
-  const cauHinhSig = [editable, showDetail, usesDays, usesShifts, internalNote, !!cotNoiBo, showImages, approveCol, canApprove, payCol, !!daChi, groupSubtotal, !!hideGroupAmounts, numberSubs, fxBar, infoColspan, imgVer, duyetSig ?? "", !!moCotNoiBoKhiKhoa].join("|");
+  const cauHinhSig = [editable, showDetail, usesDays, usesShifts, internalNote, !!cotNoiBo, showImages, approveCol, canApprove, payCol, !!daChi, groupSubtotal, !!hideGroupAmounts, numberSubs, fxBar, infoColspan, imgVer, duyetSig ?? "", !!moCotNoiBoKhiKhoa, vatPercent].join("|");
   const chuKy = (i: number, them: string) => {
     const it = items[i] as Record<string, unknown>;
     return [cauHinhSig, i, them, it.kind, it.label, it.name, it.detail, it.unit, it.quantity, it.quantityExact, it.days, it.shifts, it.unitPrice,
@@ -3001,6 +3007,13 @@ function GridTableInner(props: GridTableProps) {
     document.addEventListener("mousedown", onDown, true);
   }, []);
 
+  /** Ô "TT CÓ THUẾ" — chỉ đọc, KHÔNG có địa chỉ ô (không vào sơ đồ công thức nên không dịch chữ cột nào). */
+  const oCoThue = (i: number) => {
+    const ct = (items[i] as Record<string, unknown>).chungTu;
+    const v = tienCoThue(M.lineAmount(items[i], usesDays, usesShifts), ct, vatPercent);
+    return <td className="col-co-thue" title={nhanThue(ct, vatPercent)}>{v == null ? "—" : M.fmtNumCell(v)}</td>;
+  };
+
   const dataCells = (i: number) => (
     <>
       {showDetail && <td className="col-detail">{taInput(i, "detail")}</td>}
@@ -3020,6 +3033,7 @@ function GridTableInner(props: GridTableProps) {
             {CHUNG_TU.map(([v, nhan]) => <option key={v} value={v}>{nhan}</option>)}
           </select>
         </td>
+        {oCoThue(i)}
         <td className="col-luu-kho"><input name="luuKho" type="checkbox" checked={!!(items[i] as Record<string, unknown>).luuKho} disabled={!suaNoiBo(i)} data-xl="luu-kho" data-oc="luuKho" onChange={xuLyO} aria-label="Lưu kho" /></td>
       </>}
       {showImages && <td className="col-images">{imagesCell(i)}</td>}
@@ -3128,7 +3142,7 @@ function GridTableInner(props: GridTableProps) {
                     <td className="col-amount" title={hideGroupAmounts && groupSubtotal ? tieuDeAnSo(M.fmtNumCell(M.nhanLamTronDong(subAmt, M.groupMult(it)))) : fxTitle} data-xl="xem-tt" onDoubleClick={xuLyBam}>{groupSubtotal ? M.fmtNumCell(M.nhanLamTronDong(subAmt, M.groupMult(it))) : ""}</td>
                     <td className="col-notes">{taInput(i, "notes", "Ghi chú nhóm")}</td>
                     {internalNote && <td className="col-internal-note">{taInput(i, "internalNote", "(không xuất Excel)")}</td>}
-                    {cotNoiBo && <><td className="col-ns" /><td className="col-chung-tu" /><td className="col-luu-kho" /></>}
+                    {cotNoiBo && <><td className="col-ns" /><td className="col-chung-tu" /><td className="col-co-thue" /><td className="col-luu-kho" /></>}
                     {showImages && <td className="col-images">{imagesCell(i)}</td>}
                     {approveCol && <td className="col-approve" />}
                     {payCol && <td className="col-pay" />}
@@ -3160,6 +3174,21 @@ function GridTableInner(props: GridTableProps) {
             })}
             {items.length === 0 && <tr><td colSpan={12} className="muted" style={{ textAlign: "center", padding: 18 }}>Chưa có hàng nào — bấm “+ Thêm hàng” bên dưới.</td></tr>}
           </tbody>
+          {dongTong && items.length > 0 && (
+            <tfoot>
+              <tr className="dong-tong">
+                <td colSpan={5 + (showDetail ? 1 : 0) + (usesDays ? 1 : 0) + (usesShifts ? 1 : 0)}>TỔNG TIỀN</td>
+                <td className="col-amount">{M.fmtMoney(dongTong.tong)}</td>
+                <td className="col-notes" />
+                {internalNote && <td className="col-internal-note" />}
+                {cotNoiBo && <><td className="col-ns" /><td className="col-chung-tu" /><td className="col-co-thue" title="Cộng các hàng đã chọn chứng từ (có thuế) và hàng chưa chọn (chưa có thuế)">{M.fmtMoney(dongTong.coThue)}</td><td className="col-luu-kho" /></>}
+                {showImages && <td className="col-images" />}
+                {approveCol && <td className="col-approve" />}
+                {payCol && <td className="col-pay" />}
+                {editable && <td className="col-action" />}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       <div className="grid-stat hidden" ref={statRef} />

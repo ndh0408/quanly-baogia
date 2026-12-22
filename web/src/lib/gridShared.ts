@@ -40,8 +40,9 @@ export const nextK = () => _kSeq++;
 // BA CỘT CHỈ CỦA BẢNG NỘI BỘ (Chi phí HCM · Phí khách hàng · Hà Nội — GridTable `cotNoiBo`). Lưới soạn,
 // màn chỉ-xem (InternalQuoteView) và trang Hóa đơn đầu vào (InvoicesIn + hộp Khoản chi) đọc CÙNG các hằng
 // này: kế toán đối chiếu chứng từ theo đúng chữ người soạn nhìn thấy, mỗi nơi tự gõ nhãn là các bản sẽ trôi.
-/** Tiêu đề ba cột, đúng thứ tự trên lưới (sau GHI CHÚ, trước DUYỆT — cột THANH TOÁN đã rời lưới 2026-10-06). */
-export const COT_NOI_BO = ["NS", "CHỨNG TỪ", "LƯU KHO"] as const;
+/** Tiêu đề các cột, đúng thứ tự trên lưới (sau GHI CHÚ, trước DUYỆT — cột THANH TOÁN đã rời lưới 2026-10-06). "TT CÓ THUẾ"
+ *  (2026-12-22) chỉ để đọc: thành tiền + thuế theo loại CHỨNG TỪ ngay bên trái nó (shared/thue-chi). */
+export const COT_NOI_BO = ["NS", "CHỨNG TỪ", "TT CÓ THUẾ", "LƯU KHO"] as const;
 /** Lựa chọn của cột CHỨNG TỪ — giá trị lưu khớp `chungTu` trong src/validators.ts. */
 export const CHUNG_TU: ReadonlyArray<readonly [string, string]> = [["VAT", "VAT"], ["HDNS", "HĐNS"], ["TM", "TM"]];
 
