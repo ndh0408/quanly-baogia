@@ -7,6 +7,7 @@ import ExcelJS from "exceljs";
 import { evalEditorFormula, translateFormula } from "../src/quoteFormula.js";
 import { evalFormula as evalWeb } from "../web/src/lib/formula.ts";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const O = { F1: 100, F2: -200, F3: 300, E2: 2 };
 const refs = {
@@ -42,6 +43,6 @@ describe("dải sai chỗ — tệp xuất thật", () => {
       ] }],
     });
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-    expect(wb.worksheets[0].getCell("G14").value).toBe(100);
+    expect(trangBaoGia(wb).getCell("G14").value).toBe(100);
   });
 });

@@ -36,6 +36,7 @@ import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { getConfig } from "../src/templateConfigs.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const chu = (v) =>
   v && typeof v === "object" && Array.isArray(v.richText)
@@ -87,7 +88,7 @@ const baoGiaNgay = () => {
 async function moFile(buf) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 
 /**
@@ -381,7 +382,7 @@ describe("Colorfull — bốn lỗ hổng tìm được khi soi chéo với GN",
     const nhuFileNgoai = async (buf) => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(buf);
-      const ws = wb.worksheets[0];
+      const ws = trangBaoGia(wb);
       ws.getCell("A1").value = null;   // gỡ dấu mã mẫu app nhúng lúc xuất
       ws.name = "Bang gia";            // và tên tab do người ngoài đặt
       return Buffer.from(await wb.xlsx.writeBuffer());
@@ -874,7 +875,7 @@ describe("Colorfull — bốn chỗ học theo GN", () => {
     for (const ma of MAU_CLF) {
       const mau = new ExcelJS.Workbook();
       await mau.xlsx.readFile(getConfig(ma).filePath);
-      const goc = mau.worksheets[0];
+      const goc = trangBaoGia(mau);
       const ws = await moFile(await buildQuoteBuffer(baoGia4(ma)));
       const [, cotTT, cotGC] = COT_TIEN[ma];
       expect(goc.getColumn("B").width, `${ma}: tệp mẫu đổi bề rộng STT — xem lại số dưới`).toBe(12.36328125);
@@ -950,8 +951,8 @@ describe("Colorfull — bốn chỗ học theo GN", () => {
     const q = baoGia4("clofull_decor", { sheets: [s, { ...s, order: 2, name: "Lightbox", templateCode: "clofull_conngay" }] });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(q));
-    expect(chu(wb.worksheets[0].getCell("B3").value).split("\n").at(-1)).toBe("(Số://FP_A26_002_01)");
-    expect(chu(wb.worksheets[1].getCell("B3").value).split("\n").at(-1)).toBe("(Số://FP_A26_002_02)");
+    expect(chu(trangBaoGia(wb).getCell("B3").value).split("\n").at(-1)).toBe("(Số://FP_A26_002_01)");
+    expect(chu(trangBaoGia(wb, 1).getCell("B3").value).split("\n").at(-1)).toBe("(Số://FP_A26_002_02)");
 
     const ws = await moFile(await buildQuoteBuffer(baoGia4("clofull_decor", { quoteNumber: null, projectCode: null })));
     expect(ws.getCell("B3").value, "không có mã mà vẫn in dòng mã rỗng").toBe("Kính gửi: CTY CP PHIM THIÊN NGÂN\nMs. Ninh");
@@ -963,7 +964,7 @@ describe("Colorfull — bốn chỗ học theo GN", () => {
     // Màu đó CHÍNH LÀ màu số STT nướng sẵn trong tệp mẫu (B6) — đổi màu STT trong mẫu thì đỏ ở đây.
     const tep = new ExcelJS.Workbook();
     await tep.xlsx.readFile(getConfig("clofull_decor").filePath);
-    expect(tep.worksheets[0].getCell("B6").font?.color, "màu tên khác màu số STT của tệp mẫu").toEqual(mau);
+    expect(trangBaoGia(tep).getCell("B6").font?.color, "màu tên khác màu số STT của tệp mẫu").toEqual(mau);
     for (const ma of MAU_CLF) {
       expect(getConfig(ma).items.nameTextColor, `${ma}: lệch màu với bản không-ngày`).toEqual(mau);
       const ws = await moFile(await buildQuoteBuffer(baoGia4(ma)));

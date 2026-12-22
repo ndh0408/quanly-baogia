@@ -56,13 +56,13 @@ describe("L45: cắt tên sheet không bao giờ chẻ đôi emoji", () => {
     const s = safeSheetName(ten, "Sheet 1");
     expect(s.endsWith("'"), JSON.stringify(s)).toBe(false);
     const { tenTab } = await doc(await buildQuoteBuffer(bg(ten)));
-    expect(tenTab[0]).toBe("x".repeat(30));
+    expect(tenTab[1]).toBe("x".repeat(30));
   });
 
   it("báo giá 1 sheet tên '🎉'×20: tab và dòng Tổng Báo Giá không có '�'", async () => {
     const { tenTab, dongTong } = await doc(await buildQuoteBuffer(bg(EMOJI20)));
     for (const t of tenTab) expect(loiSurrogate(t), `tab "${t}"`).toBe(false);
-    expect(tenTab[0]).toBe("🎉".repeat(15));
+    expect(tenTab[1]).toBe("🎉".repeat(15));
     for (const d of dongTong) expect(loiSurrogate(d), `dòng Tổng "${d}"`).toBe(false);
   });
 

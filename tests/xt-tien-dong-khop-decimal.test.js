@@ -13,6 +13,7 @@ import { computeQuoteTotals } from "../src/money.js";
 import { pdfTotals } from "../src/pdf.js";
 import { computeSubtotal } from "../src/excelImport.js";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const { Decimal } = Prisma;
 const decimal = (...xs) => xs.reduce((a, x) => a.times(new Decimal(x)), new Decimal(1)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
@@ -64,7 +65,7 @@ describe("ba đường xuất/nhập ra ĐÚNG số đã lưu", () => {
     });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     const ketQua = [];
     ws.eachRow((row) => row.eachCell((c) => { const v = c.value; if (v && typeof v === "object" && typeof v.formula === "string" && /^ROUND\(/.test(v.formula)) ketQua.push(v.result); }));
     expect(ketQua[0], "ô Thành Tiền cache số khác số đã lưu").toBe(soLuu);

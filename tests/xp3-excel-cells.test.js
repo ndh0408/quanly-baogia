@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { TEMPLATE_CONFIGS } from "../src/templateConfigs.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 function makeQuote(code, over = {}) {
   return {
@@ -30,7 +31,7 @@ function makeQuote(code, over = {}) {
 async function cellTexts(buffer) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   const out = [];
   ws.eachRow({ includeEmpty: false }, (row) => {
     row.eachCell({ includeEmpty: false }, (cell) => {
@@ -83,12 +84,12 @@ describe("payload customerLogo của client cũ không lọt vào file xuất", 
     const base = new ExcelJS.Workbook(), legacy = new ExcelJS.Workbook();
     await Promise.all([base.xlsx.load(baseBuf), legacy.xlsx.load(legacyBuf)]);
     // Khối "Kính gửi" của Colorfull nay gộp B3:I3 (ô chủ B3) — chữ mồi "logo cty khách hàng" nằm ở C3 của mẫu.
-    const baseB3 = String(base.worksheets[0].getCell("B3").value || "");
-    const legacyB3 = String(legacy.worksheets[0].getCell("B3").value || "");
+    const baseB3 = String(trangBaoGia(base).getCell("B3").value || "");
+    const legacyB3 = String(trangBaoGia(legacy).getCell("B3").value || "");
     expect(legacyB3).toBe(baseB3);
     expect(legacyB3).toContain("Kính gửi:");
     expect(legacyB3).not.toContain("logo cty khách hàng");
-    expect(String(legacy.worksheets[0].getCell("C3").value || "")).not.toContain("logo cty khách hàng");
+    expect(String(trangBaoGia(legacy).getCell("C3").value || "")).not.toContain("logo cty khách hàng");
     expect(legacy.model.media).toHaveLength(base.model.media.length);
   });
 });

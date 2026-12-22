@@ -16,6 +16,7 @@ import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
 import { TEMPLATE_CONFIGS } from "../src/templateConfigs.js";
 import { toGridItems } from "../web/src/lib/importApply.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const muc = (name, quantity, unitPrice, formulas) => ({ kind: "item", name, unit: "cái", quantity, unitPrice, ...(formulas ? { formulas } : {}) });
 const nhom = (name, quantity = 1) => ({ kind: "section", name, unit: "gói", quantity, unitPrice: 0 });
@@ -30,7 +31,7 @@ const baoGia = (code, items, { groupSubtotal = true } = {}) => ({
 async function mo(q) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(q));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 const laCongThuc = (v) => !!v && typeof v === "object" && typeof v.formula === "string";
 /** Hàng Excel của mục/nhóm theo TÊN (cột Hạng Mục) — không đoán toạ độ tay cho các mẫu có lọc info. */

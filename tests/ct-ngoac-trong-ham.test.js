@@ -7,6 +7,7 @@ import { evalEditorFormula, translateFormula } from "../src/quoteFormula.js";
 import { evalFormula as evalWeb } from "../web/src/lib/formula.ts";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const O = { F1: 1050000, F2: 58000, F3: 57000 };
 const refs = { cell: (a) => O[a.replace(/\$/g, "")] ?? 0, range: () => [] };
@@ -47,7 +48,7 @@ describe("L31 — tệp xuất / nhập thật", () => {
       { order: 2, kind: "item", name: "B", unit: "bộ", quantity: 1, unitPrice: 1134000, formulas: { unitPrice: "=ROUND(F1*(1+8%);0)" } },
     ]));
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-    const v = wb.worksheets[0].getCell("G13").value;
+    const v = trangBaoGia(wb).getCell("G13").value;
     expect(v && typeof v === "object" ? v.formula : v).toBe("ROUND(G12*(1+8%),0)");
     expect(v.result).toBe(1134000);
   });
@@ -57,7 +58,7 @@ describe("L31 — tệp xuất / nhập thật", () => {
       { order: 1, kind: "item", name: "A", unit: "bộ", quantity: 1, unitPrice: 1050000 },
       { order: 2, kind: "item", name: "B", unit: "bộ", quantity: 1, unitPrice: 1 },
     ])));
-    wb.worksheets[0].getCell("G13").value = { formula: "ROUND(G12*(1+8%),0)", result: 1134000 };
+    trangBaoGia(wb).getCell("G13").value = { formula: "ROUND(G12*(1+8%),0)", result: 1134000 };
     const res = await parseQuoteWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
     const sheet = res.sheets.find((s) => !s.skipped);
     expect(sheet.items[1].unitPrice).toBe(1134000);

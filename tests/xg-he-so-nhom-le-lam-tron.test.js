@@ -7,6 +7,7 @@ import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { computeQuoteTotals } from "../src/money.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const baoGia = (slNhom) => ({
   quoteNumber: "GN26X07", title: "T", toCompany: "K", vatPercent: 8, showTotals: true, city: "HCM",
@@ -20,7 +21,7 @@ const baoGia = (slNhom) => ({
 async function oTongCong(quote) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(quote));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   let ra = null;
   ws.eachRow((row) => row.eachCell((c) => {
     const v = c.value;

@@ -21,7 +21,7 @@ const baoGia = (code) => ({
 async function tep(code, sua) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(baoGia(code)));
-  const tong = wb.worksheets[wb.worksheets.length - 1];
+  const tong = wb.worksheets[0];   // tab đầu từ 2026-12-22
   expect(tong.name).toBe("Tổng Báo Giá");
   sua(tong);
   return parseQuoteWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));

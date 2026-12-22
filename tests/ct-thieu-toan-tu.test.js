@@ -7,6 +7,7 @@ import ExcelJS from "exceljs";
 import { evalEditorFormula, translateFormula } from "../src/quoteFormula.js";
 import { evalFormula as evalWeb } from "../web/src/lib/formula.ts";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const O = { F2: 1050000, F3: 63000, F4: -5 };
 const refs = { cell: (a) => O[a.replace(/\$/g, "")] ?? 0, range: () => [] };
@@ -44,7 +45,7 @@ describe("L37 — tệp xuất thật", () => {
       ] }],
     });
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     const congThuc = [];
     ws.eachRow((row) => row.eachCell((c) => { if (c.value && typeof c.value === "object" && c.value.formula) congThuc.push(c.value.formula); }));
     expect(congThuc.filter((f) => /[\d.)%]\s*[A-Za-z(]/.test(f))).toEqual([]);

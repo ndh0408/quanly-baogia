@@ -32,6 +32,7 @@ import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { getConfig } from "../src/templateConfigs.js";
 import { parseQuoteWorkbook, computeSubtotal } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const chu = (v) =>
   v && typeof v === "object" && Array.isArray(v.richText)
@@ -77,7 +78,7 @@ const baoGia = (templateCode) => ({
 async function moFile(buf) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 
 const HANG_TIEU_DE = 11;

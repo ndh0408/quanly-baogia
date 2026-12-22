@@ -33,6 +33,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const CLF = ["clofull_decor", "clofull_banner", "clofull_conngay"];
 const COT = ["B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
@@ -69,7 +70,7 @@ const baoGia = (templateCode) => ({
 async function moSheet(ma) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(baoGia(ma)));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 
 /** Hàng tiêu đề + chữ cột của ô "HÌNH ẢNH" + chữ cột ngay TRƯỚC nó. */

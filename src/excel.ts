@@ -2306,7 +2306,8 @@ export async function buildQuoteBuffer(quote: any) {
     sheetNames.push(summaryName);
   }
 
-  // Stitch all into one xlsx
-  return stitchXlsxBuffers(sheetBuffers, sheetNames);
+  // Sheet tổng là TAB ĐẦU (chủ repo 2026-12-22: "tổng sheet đưa lên sheet 1 không phải nằm cuối"): khách mở tệp là thấy
+  // ngay tổng tiền. Vẫn GHÉP sau cùng — sheet nền của việc ghép phải là một trang báo giá thật.
+  return stitchXlsxBuffers(sheetBuffers, sheetNames, quote.showTotals !== false ? sheetBuffers.length - 1 : 0);
 }
 

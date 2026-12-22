@@ -278,8 +278,24 @@ async function copyDrawingsAndImages(srcZip: JSZip, baseZip: JSZip, newSheetNum:
   };
 }
 
-/** Stitch buffers together. First is base. */
-export async function stitchXlsxBuffers(buffers: Buffer[], sheetNames: string[]): Promise<Buffer> {
+/**
+ * Đưa tab thứ `viTri` (0 = đầu) lên đầu `<sheets>`. Chỉ đổi THỨ TỰ TAB: tệp worksheet, kiểu, ảnh, rId giữ nguyên.
+ * `localSheetId` (vùng in, hàng lặp khi in) đánh số theo vị trí tab nên phải dời theo, không thì vùng in rơi sang tab khác.
+ */
+export function duaTabLenDau(wbXml: string, viTri: number): string {
+  const tabs = wbXml.match(/<sheet\b[\s\S]*?\/>/g) || [];
+  if (viTri <= 0 || viTri >= tabs.length) return wbXml;
+  const thuTu = [viTri, ...tabs.map((_, i) => i).filter((i) => i !== viTri)];
+  return wbXml
+    .replace(/(<sheets\b[^>]*>)[\s\S]*?(<\/sheets>)/, (_m, mo: string, dong: string) => mo + thuTu.map((i) => tabs[i]).join("") + dong)
+    .replace(/localSheetId="(\d+)"/g, (m, n) => { const moi = thuTu.indexOf(Number(n)); return moi < 0 ? m : `localSheetId="${moi}"`; });
+}
+
+/**
+ * Stitch buffers together. First is base (kiểu + ảnh của nó giữ nguyên số), nên muốn một sheet khác đứng TAB ĐẦU thì
+ * truyền `tabDau` = vị trí của nó trong `buffers`, đừng đổi thứ tự `buffers`.
+ */
+export async function stitchXlsxBuffers(buffers: Buffer[], sheetNames: string[], tabDau = 0): Promise<Buffer> {
   if (buffers.length === 0) throw new Error("Cần ít nhất 1 buffer");
   if (buffers.length === 1) {
     // Single sheet: just rename and return
@@ -536,6 +552,8 @@ export async function stitchXlsxBuffers(buffers: Buffer[], sheetNames: string[])
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings");
     }
   }
+
+  baseWbXml = duaTabLenDau(baseWbXml, tabDau);
 
   // Renumber sheetIds sequentially (some templates have weird high IDs like sheetId="69"
   // which can confuse Excel when combined with newly-added sheets).

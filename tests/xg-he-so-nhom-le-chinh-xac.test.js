@@ -22,6 +22,7 @@ import { buildFormulaContext, evalEditorFormula } from "../src/quoteFormula.js";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook, computeSubtotal } from "../src/excelImport.js";
 import { getConfig } from "../src/templateConfigs.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const { Decimal } = Prisma;
 const hang = (o) => ({ kind: "item", unit: "người", quantity: 1, unitPrice: 0, days: null, shifts: null, ...o });
@@ -123,7 +124,7 @@ describe("ca lần 50 — nhóm SL 0,7 × 10.058.295", () => {
     const q = baoGia(LAN50());
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(q));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     const cot = getConfig(MA).items.columns;
     const rNhom = hangTheoTen(ws, "Nhóm 0,7");
     expect(rNhom, "không thấy hàng nhóm").toBeTruthy();
@@ -273,7 +274,7 @@ describe("vòng ngẫu nhiên 3.000 sheet (nửa thường, nửa sát ,5): hệ
       const q = baoGia(items);
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(await buildQuoteBuffer(q));
-      const ws = wb.worksheets[0];
+      const ws = trangBaoGia(wb);
       const { tienCot, rTong, rVat, rTT } = khoiTong(ws);
       const may = computeQuoteTotals({ vatPercent: 8, sheets: q.sheets });
       const tinh = tinhLaiExcel(ws);

@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { runExportJob } from "../src/exportQueue.js";
+import { duaTabLenDau } from "../src/xlsxStitcher.js";
+import JSZip from "jszip";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 // A realistic quote with PLAIN numbers (not Prisma Decimals) + a real template code.
 // buildQuoteBuffer needs no DB — it reads the template file from disk and fills it.
@@ -28,7 +31,7 @@ describe("buildQuoteBuffer (export generation)", () => {
   it.each(["marico_decor", "gn_banner", "clofull_decor", "unibenfood"])("nhúng mã template vô hình để lần import sau không phải đoán (%s)", async (code) => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(makeQuote(code)));
-    const marker = wb.worksheets[0].getCell("A1");
+    const marker = trangBaoGia(wb).getCell("A1");
     expect(marker.value).toBe(`__QUANLY_TEMPLATE__:${code}`);
     expect(marker.numFmt).toBe(";;;");
     expect(marker.font?.color?.argb).toBe("FFFFFFFF");
@@ -63,7 +66,7 @@ describe("buildQuoteBuffer (export generation)", () => {
       q.sheets[0].items = [{ kind: "item", name: "A", detail: "", unit: "m2", quantity: 1, unitPrice: 294_988_400, days: null, notes: "" }];
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-      const ws = wb.worksheets[0];
+      const ws = trangBaoGia(wb);
       // Tìm hàng "Discount" rồi đọc 4 hàng quanh nó — không hard-code số hàng theo từng mẫu.
       let dRow = 0;
       ws.eachRow((row, r) => row.eachCell((c) => { if (String(c.value ?? "").trim() === "Discount") dRow = dRow || r; }));
@@ -137,7 +140,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     // (Nhánh clofull_decor bỏ đi cùng lúc với việc mẫu đó ra khỏi danh sách — hai mẫu GN còn lại
     //  dùng chung hàng 11/12.)
     const headerRow = 11;
@@ -180,7 +183,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     q.subtotal = 2_500_000; q.vat = 200_000; q.discount = 0; q.total = 2_700_000;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(q));
-    const ws = wb.getWorksheet("Tổng Báo Giá") || wb.worksheets[wb.worksheets.length - 1];
+    const ws = wb.getWorksheet("Tổng Báo Giá");
     let foundTotal = false, foundVat = false;
     ws.eachRow((row) => row.eachCell((c) => {
       const value = typeof c.result === "number" ? c.result : c.value;
@@ -189,6 +192,36 @@ describe("buildQuoteBuffer (export generation)", () => {
     }));
     expect(foundTotal).toBe(true);   // grand total = stored quote.total
     expect(foundVat).toBe(true);     // VAT = stored quote.vat (no fractional recompute)
+  });
+
+  // Chủ repo 2026-12-22: "xuất file excel tổng sheet đưa lên sheet 1 không phải nằm cuối như vậy nữa".
+  it.each([["1 sheet", 1], ["3 sheet", 3]])("sheet Tổng là TAB ĐẦU, các trang báo giá giữ đúng thứ tự và đúng nội dung (%s)", async (_ten, n) => {
+    const q = makeQuote("marico_decor");
+    q.sheets = Array.from({ length: n }, (_, i) => ({ ...q.sheets[0], order: i + 1, name: `Khu ${i + 1}`, template: { code: ["marico_decor", "clofull_decor", "gn_banner"][i] },
+      items: [{ kind: "item", name: `Món khu ${i + 1}`, unit: "cái", quantity: 1, unitPrice: 100_000 * (i + 1) }] }));
+    const buf = await buildQuoteBuffer(q);
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+    const trang = n === 1 ? ["Khu 1"] : ["1. Khu 1", "2. Khu 2", "3. Khu 3"];
+    expect(wb.worksheets.map((s) => s.name)).toEqual(["Tổng Báo Giá", ...trang]);
+    trang.forEach((ten, i) => {
+      const chu = []; wb.getWorksheet(ten).eachRow((r) => r.eachCell((c) => chu.push(String(c.value ?? ""))));
+      expect(chu.some((c) => c.includes(`Món khu ${i + 1}`)), `${ten} mang nội dung của trang khác`).toBe(true);
+      expect(wb.worksheets[0].getCell(`C${5 + i}`).result, `dòng ${ten} ở sheet Tổng`).toBe(100_000 * (i + 1));
+    });
+    const xml = await (await JSZip.loadAsync(buf)).file("xl/workbook.xml").async("string");
+    expect(xml, "mở tệp phải vào tab đầu").not.toMatch(/activeTab="[1-9]/);
+    expect([...xml.matchAll(/sheetId="(\d+)"/g)].map((m) => +m[1])).toEqual(Array.from({ length: n + 1 }, (_, i) => i + 1));
+  });
+
+  it("tắt bảng tổng: không có tab Tổng, trang báo giá đầu vẫn là tab đầu", async () => {
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer({ ...makeQuote(), showTotals: false }));
+    expect(wb.worksheets.map((s) => s.name)).toEqual(["Sheet 1"]);
+  });
+
+  it("duaTabLenDau: vùng in (localSheetId) đi theo tab của nó", () => {
+    const wb = (tab, in_) => `<workbook><sheets>${tab.map((t) => `<sheet name="${t}" r:id="r${t}"/>`).join("")}</sheets><definedNames>${in_.map((i) => `<definedName localSheetId="${i}"/>`).join("")}</definedNames></workbook>`;
+    expect(duaTabLenDau(wb(["A", "B", "T"], [0, 1, 2]), 2)).toBe(wb(["T", "A", "B"], [1, 2, 0]));
+    expect(duaTabLenDau(wb(["A", "B"], [1]), 0)).toBe(wb(["A", "B"], [1]));
   });
 
   it("sheet Tổng dùng công thức liên-sheet và tổng/VAT/thành tiền đều là công thức sống", async () => {
@@ -217,7 +250,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     let subRow = null;
     ws.eachRow((row, rn) => {
       const v = row.getCell("C").value;
@@ -275,7 +308,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     // Số học thuần → công thức + kết quả đúng
     expect(ws.getCell("G12").formula).toBe("500000+500000");
     expect(Number(ws.getCell("G12").result)).toBe(1_000_000);
@@ -300,7 +333,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     expect(ws.getCell("G7").formula).toBe("G6*1.1");   // trỏ về Mục A (G6), KHÔNG tự trỏ G7
     expect(Number(ws.getCell("G7").result)).toBe(1_100_000);
   });
@@ -314,7 +347,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     const h12 = Number(ws.getCell("H12").result), h13 = Number(ws.getCell("H13").result);
     expect(h12).toBe(142502);                    // làm tròn lên (HALF_UP), không còn ,50
     expect(h13).toBe(237503);
@@ -337,7 +370,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     // Số Lượng: ô có công thức → bọc ROUND (vẫn hiện công thức), giá trị làm tròn 1 số
     expect(ws.getCell("F12").formula).toBe("ROUND(2.75*2.05,1)");
     expect(Number(ws.getCell("F12").result)).toBe(5.6);
@@ -355,7 +388,7 @@ describe("buildQuoteBuffer (export generation)", () => {
       { kind: "item", name: "Nẹp", unit: "m2", quantity: 0.35, quantityExact: true, unitPrice: 550_000, formulas: { quantity: "=3.5*0.1" } },
       { kind: "item", name: "Tên phim", unit: "m2", quantity: 0.9075, quantityExact: true, unitPrice: 2_200_000, formulas: { quantity: "=1.65*0.55" } },
     ];
-    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q)); const ws = wb.worksheets[0];
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q)); const ws = trangBaoGia(wb);
     expect(ws.getCell("F12").formula).toBe("3.5*0.1");
     expect(ws.getCell("F12").result).toBeCloseTo(0.35);
     expect(ws.getCell("F12").numFmt).toBe("0.####");
@@ -373,7 +406,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     expect(ws.getCell("G12").formula).toBeUndefined();
     expect(Number(ws.getCell("G12").value)).toBe(999_999);
   });
@@ -387,7 +420,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     q.sheets[0].items = items;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     let rn = null; ws.eachRow((row, n) => { if (String(row.getCell("C").value ?? "").includes("MUC12")) rn = n; });
     expect(rn).not.toBeNull();
     expect(rn).toBeGreaterThan(21);                  // MUC12 nằm ở hàng nhân bản (sau slot mẫu 12–21)
@@ -409,7 +442,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     const sttOf = (nameFrag) => { let v = undefined; ws.eachRow((row) => { if (String(row.getCell("C").value ?? "").includes(nameFrag)) v = row.getCell("B").value; }); return v; };
     expect(String(sttOf("HCM"))).toBe("A");          // nhóm chính giữ chữ A/B/C
     expect(String(sttOf("LM81"))).toBe("1");         // nhóm con → 1
@@ -428,7 +461,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     const sttOf = (nameFrag) => { let v = undefined; ws.eachRow((row) => { if (String(row.getCell("C").value ?? "").includes(nameFrag)) v = row.getCell("B").value; }); return v; };
     expect(Number(sttOf("Vách giữa"))).toBe(1);      // GN thường: mục vẫn đánh số
     expect(Number(sttOf("Chi phí thi công A"))).toBe(2);
@@ -448,7 +481,7 @@ describe("buildQuoteBuffer (export generation)", () => {
     ];
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildQuoteBuffer(JSON.parse(JSON.stringify(q))));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     const rowOf = (nm) => { let r = null; ws.eachRow((row, n) => { if (String(row.getCell("C").value ?? "").trim() === nm) r = n; }); return r; };
     const rHCM = rowOf("HCM"), rLM = rowOf("LM81"), rBHD = rowOf("BHD");
     // Nhóm con = Σ Thành Tiền (H) mục con
@@ -480,7 +513,7 @@ describe("Excel — công thức SỐNG cho nhóm", () => {
       { kind: "section", name: "Nhóm B", quantity: 1 }, item("B1", 2, 200000),
     ] }],
   });
-  const load = async (q) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q)); return wb.worksheets[0]; };
+  const load = async (q) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q)); return trangBaoGia(wb); };
   const fx = (ws, a) => { const v = ws.getCell(a).value; return v && typeof v === "object" ? v.formula : null; };
   const res = (ws, a) => { const v = ws.getCell(a).value; return v && typeof v === "object" ? v.result : v; };
 

@@ -11,6 +11,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const MAU = ["marico_decor", "unibenfood", "clofull_decor", "clofull_conngay"];
 const cot = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
@@ -26,7 +27,7 @@ async function xuat(code, showImages = true) {
       { order: 3, kind: "subsection", name: "CON", quantity: 1 },
       { order: 4, kind: "item", name: "B", unit: "m2", quantity: 1, days: 1, unitPrice: 1000 }] }] };
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 const oTieuDeAnh = (ws) => { let o = null; ws.eachRow((row) => row.eachCell((c) => { if (String(c.value) === "HÌNH ẢNH") o = c; })); return o; };
 

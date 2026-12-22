@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { buildQuoteBuffer, soDongKhiXuongHang } from "../src/excel.js";
 import { getConfig, TEMPLATE_CONFIGS } from "../src/templateConfigs.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 /** mẫu → cột CUỐI của bảng (mẫu có ngày có thêm cột SỐ NGÀY nên dài hơn một cột). */
 const CLF = { clofull_decor: "I", clofull_banner: "I", clofull_conngay: "J" };
@@ -67,7 +68,7 @@ const baoGia = (templateCode, { showImages = false, over = {} } = {}) => ({
 async function moFile(buf) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 const xuat = async (ma, opt) => moFile(await buildQuoteBuffer(baoGia(ma, opt)));
 
@@ -132,7 +133,7 @@ describe("Colorfull — khối 'Kính gửi' gộp liền từ cột STT", () =>
       // Tiền đề: tệp mẫu THẬT SỰ mang chữ mồi ở C3 — không thì bài này đúng một cách vô nghĩa.
       const mau = new ExcelJS.Workbook();
       await mau.xlsx.readFile(fileURLToPath(new URL(`../${cfg.filePath}`, import.meta.url)));
-      expect(chu(mau.worksheets[0].getCell("C3").value), `${ma}: tệp mẫu không còn chữ mồi ở C3`).toMatch(/logo cty/i);
+      expect(chu(trangBaoGia(mau).getCell("C3").value), `${ma}: tệp mẫu không còn chữ mồi ở C3`).toMatch(/logo cty/i);
       // Mã mẫu tạm = chính mẫu này nhưng KHÔNG gộp đầu trang; mở đầu "clofull" như mọi mẫu Colorfull. Gỡ trong `finally`.
       const tam = `${ma}_thu_khong_gop`;
       TEMPLATE_CONFIGS[tam] = { ...cfg, headerMerges: [] };
@@ -308,7 +309,7 @@ describe("Ba mẫu GN — không đổi", () => {
       expect(cfg.cells.toBlockCell, `${ma}: GN không được có toBlockCell`).toBeUndefined();
       const mau = new ExcelJS.Workbook();
       await mau.xlsx.readFile(fileURLToPath(new URL(`../${cfg.filePath}`, import.meta.url)));
-      const goc = gopHang(mau.worksheets[0], 3);
+      const goc = gopHang(trangBaoGia(mau), 3);
       const ws = await xuat(ma);
       expect(gopHang(ws, 3), `${ma}: vùng gộp hàng 3 của GN đã đổi`).toEqual(goc);
       expect(ws.model.merges.filter((m) => /^B3:|^C3:/.test(m)), `${ma}: GN không được có vùng gộp B3 / C3`).toEqual([]);

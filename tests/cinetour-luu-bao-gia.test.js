@@ -17,6 +17,7 @@ import { agentWithCsrf } from "./helpers/agent.js";
 import { prisma } from "../src/db.js";
 import { dsMauBangNoiBo, bangNoiBoCoNgay, bangNoiBoCoCa } from "../src/quoteUtils.js";
 import { sheetTotals, quoteTotals } from "../shared/quote-math.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const dbAvailable = await prisma.$queryRawUnsafe('SELECT 1 FROM "Quote" LIMIT 1').then(() => true).catch(() => false);
 if (!dbAvailable && process.env.REQUIRE_DB_TESTS === "1") throw new Error("REQUIRE_DB_TESTS=1 nhưng không kết nối được Postgres");
@@ -150,7 +151,7 @@ describe.runIf(dbAvailable)("CINETOUR — lưu báo giá qua máy chủ", () => 
     expect(r.status).toBe(200);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(r.body);
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     expect(String(ws.getCell("F11").value).trim()).toBe("SỐ CA");
     let bv = null;
     ws.eachRow((row, i) => { if (String(row.getCell("C").value ?? "").trim() === "Bảo vệ") bv = i; });

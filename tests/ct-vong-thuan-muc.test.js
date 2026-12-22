@@ -11,6 +11,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 // Mẫu GN (marico_decor): cột editor E = SL, F = Đơn Giá, G = Thành Tiền; cột Excel SL = F, ĐG = G, Thành
 // Tiền = H; hàng editor k → hàng Excel 11 + k (không có hàng nhóm).
@@ -23,7 +24,7 @@ async function xuat(items) {
   };
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(q));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 
 describe("vòng thuần giữa các ô mục → ghi SỐ (Excel không còn circular reference)", () => {

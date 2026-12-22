@@ -10,6 +10,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer, soDongKhiXuongHang } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const INFO = [
   "Chương trình ra mắt sản phẩm mới Moana tại Vincom Đồng Khởi ngày 01/10/2026, thời gian lắp đặt từ 22h đêm hôm trước",
@@ -30,7 +31,7 @@ async function xuat(code, { info = [], notes = null } = {}) {
       { order: 50, kind: "item", name: "Hạng mục", unit: "cái", quantity: 1, unitPrice: 1000 },
     ] }],
   }));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 /** Tổng bề rộng LƯU của các cột trong vùng gộp bắt đầu ở `addr` (thứ `soDongKhiXuongHang` nhận). */
 function beRongGop(ws, addr) {

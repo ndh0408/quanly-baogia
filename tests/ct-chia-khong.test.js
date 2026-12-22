@@ -6,6 +6,7 @@ import ExcelJS from "exceljs";
 import { evalEditorFormula } from "../src/quoteFormula.js";
 import { evalFormula as evalWeb } from "../web/src/lib/formula.ts";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const O = { E1: 0, E2: 4, F2: 1000 };
 const refs = { cell: (a) => O[a.replace(/\$/g, "")] ?? 0, range: () => [] };
@@ -31,6 +32,6 @@ describe("L36 — tệp xuất thật", () => {
       ] }],
     });
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-    expect(wb.worksheets[0].getCell("G14").value).toBe(0);
+    expect(trangBaoGia(wb).getCell("G14").value).toBe(0);
   });
 });

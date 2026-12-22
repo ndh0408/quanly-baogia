@@ -8,6 +8,7 @@ import { evalEditorFormula, translateFormula, soDoiSoHopLe } from "../src/quoteF
 import { evalFormula as evalWeb } from "../web/src/lib/formula.ts";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const refs = { cell: (a) => (a === "F2" ? 1234567 : 0), range: () => [] };
 const RA_SO = [
@@ -55,17 +56,17 @@ const baoGia = (itemB) => ({
 describe("L32 — tệp xuất / nhập thật", () => {
   it("=CEILING(F1;1000) lưu 1.235.000 → công thức sống CEILING(G12,1000)", async () => {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(baoGia({ unitPrice: 1235000, formulas: { unitPrice: "=CEILING(F1;1000)" } })));
-    const v = wb.worksheets[0].getCell("G13").value;
+    const v = trangBaoGia(wb).getCell("G13").value;
     expect(v && typeof v === "object" ? v.formula : v).toBe("CEILING(G12,1000)");
     expect(v.result).toBe(1235000);
   });
   it("số cũ 1.234.567 (bộ tính cũ bỏ bội số) → ghi SỐ, không để Excel mở ra 1.235.000", async () => {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(baoGia({ unitPrice: 1234567, formulas: { unitPrice: "=CEILING(F1;1000)" } })));
-    expect(wb.worksheets[0].getCell("G13").value).toBe(1234567);
+    expect(trangBaoGia(wb).getCell("G13").value).toBe(1234567);
   });
   it("nhập tệp Excel có =CEILING(G12,1000) → giữ công thức", async () => {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(baoGia({ unitPrice: 1 })));
-    wb.worksheets[0].getCell("G13").value = { formula: "CEILING(G12,1000)", result: 1235000 };
+    trangBaoGia(wb).getCell("G13").value = { formula: "CEILING(G12,1000)", result: 1235000 };
     const res = await parseQuoteWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
     const sheet = res.sheets.find((s) => !s.skipped);
     expect(sheet.items[1].formulas).toEqual({ unitPrice: "=CEILING({unitPrice:1};1000)" });

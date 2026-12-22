@@ -7,6 +7,7 @@ import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { computeSubtotal, parseQuoteWorkbook } from "../src/excelImport.js";
 import { toGridItems } from "../web/src/lib/importApply.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const baseQuote = (code, items, over = {}) => JSON.parse(JSON.stringify({
   quoteNumber: "GN26IMP", title: "Báo giá nhập lại", toCompany: "Cty ABC", toContact: "Anh A",
@@ -153,8 +154,8 @@ describe("parseQuoteWorkbook — công thức tham chiếu ô", () => {
     const buf2 = await buildQuoteBuffer(baseQuote("marico_decor", sheet.items));
     const wb2 = new ExcelJS.Workbook();
     await wb2.xlsx.load(buf2);
-    expect(wb2.worksheets[0].getCell("F12").formula).toBe("ROUND(2.75*2.05,1)");
-    expect(wb2.worksheets[0].getCell("F12").result).toBe(5.6);
+    expect(trangBaoGia(wb2).getCell("F12").formula).toBe("ROUND(2.75*2.05,1)");
+    expect(trangBaoGia(wb2).getCell("F12").result).toBe(5.6);
   });
 
   it("dịch ref Ô sang toạ độ lưới theo TÊN FIELD + đúng dòng (không lệch ô)", async () => {
@@ -176,7 +177,7 @@ describe("parseQuoteWorkbook — công thức tham chiếu ô", () => {
     // Giả lập khách tự gõ công thức lạ trong Excel: hàm app không hiểu + ref ra ngoài bảng.
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     ws.getCell("G12").value = { formula: "IF(F12>0,123456,0)", result: 123456 };
     const edited = Buffer.from(await wb.xlsx.writeBuffer());
 
@@ -231,7 +232,7 @@ describe("parseQuoteWorkbook — file khách đã sửa", () => {
     ]));
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     ws.getCell("F12").value = 12;          // khách sửa Số Lượng 10 → 12
     ws.getCell("G13").value = 450000;      // khách ép giá 500.000 → 450.000
     ws.getCell("I13").value = "giảm giúp anh";
@@ -248,7 +249,7 @@ describe("parseQuoteWorkbook — file khách đã sửa", () => {
     ]));
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
-    wb.worksheets[0].getCell("H12").value = 999999;   // khách gõ đè ô tổng
+    trangBaoGia(wb).getCell("H12").value = 999999;   // khách gõ đè ô tổng
     const res = await parseQuoteWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
     const sheet = res.sheets.find((s) => !s.skipped);
     expect(sheet.items[0].warn.join(" ")).toMatch(/Thành Tiền/);
@@ -405,7 +406,7 @@ describe("parseQuoteWorkbook — bẫy đã vá (rà soát edge case)", () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
     // Excel khi khách gõ "01/08/2026" vào ô: đổi giá trị thành ngày + đổi định dạng ô sang ngày.
-    const qc = wb.worksheets[0].getCell("F12");
+    const qc = trangBaoGia(wb).getCell("F12");
     qc.value = new Date("2026-08-01");
     qc.numFmt = "dd/mm/yyyy";
     const res = await parseQuoteWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
@@ -420,7 +421,7 @@ describe("parseQuoteWorkbook — bẫy đã vá (rà soát edge case)", () => {
     ]));
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     // Khách chèn thêm hạng mục ở tít dưới, sau khối Tổng/VAT/Thành tiền.
     ws.getCell("C30").value = "Hạng mục khách thêm ở dưới";
     ws.getCell("E30").value = "cái";

@@ -11,6 +11,7 @@ import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { sheetSubtotalGrouped } from "../shared/quote-math.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const S = (name, quantity) => ({ kind: "section", name, quantity, unitPrice: 0, days: null });
 const SS = (name, quantity) => ({ kind: "subsection", name, quantity, unitPrice: 0, days: null });
@@ -78,7 +79,7 @@ function makeEvaluator(ws) {
 async function mismatches(quote) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(structuredClone(quote)));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   const ev = makeEvaluator(ws);
   const bad = [];
   ws.eachRow({ includeEmpty: false }, (row) => {
@@ -96,7 +97,7 @@ async function mismatches(quote) {
 async function subtotalCell(quote) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(structuredClone(quote)));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   const ev = makeEvaluator(ws);
   for (let r = 12; r <= 60; r++) {
     if (String(ws.getCell(`F${r}`).value || "").startsWith("Tổng Cộng")) return { addr: `H${r}`, calc: Math.round(ev.evalAddr(`H${r}`)), result: Math.round(Number(ws.getCell(`H${r}`).value?.result) || 0) };

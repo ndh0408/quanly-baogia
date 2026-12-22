@@ -13,6 +13,7 @@ import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildFormulaContext } from "../src/quoteFormula.js";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 // unibenfood (GN có ngày, không Chi Tiết): cột editor A=_stt B=name C=unit D=quantity E=days
 // F=unitPrice G=_amount; cột Excel quantity=E days=F unitPrice=G amount=H; hàng 1 → Excel 12.
@@ -25,7 +26,7 @@ const baoGia = (itemB, daysA = 0) => ({
 });
 async function mo(q) {
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 
 describe("L35 — Số Ngày trống được tham chiếu", () => {

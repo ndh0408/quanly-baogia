@@ -13,6 +13,7 @@ import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
 import { TEMPLATE_CONFIGS } from "../src/templateConfigs.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const CODE = "marico_decor";
 const NHOM = ["Thay AW lightbox có sẵn tại rạp", "Sửa lightbox", "Lam Sơn Square", "GLX Go An Lạc", "Lightbox giao hàng"];
@@ -30,7 +31,7 @@ const baoGia = {
 async function nhapVoiStt(stt) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(baoGia));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   const c = TEMPLATE_CONFIGS[CODE].items.columns;
   NHOM.forEach((ten, i) => {
     let hang = 0;

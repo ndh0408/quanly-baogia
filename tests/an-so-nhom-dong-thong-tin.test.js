@@ -20,6 +20,7 @@ import { buildSheetsCreate } from "../src/quoteUtils.js";
 import { sheetKhongDoi, KHOA_SHEET } from "../src/quoteSheetDiff.js";
 import { QuoteUpdateSchema } from "../src/validators.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const chu = (v) => (v && typeof v === "object" && Array.isArray(v.richText)) ? v.richText.map((x) => x.text).join("")
   : (v && typeof v === "object" && (v.formula || v.sharedFormula)) ? `=${v.formula || v.sharedFormula}` : String(v ?? "");
@@ -46,7 +47,7 @@ const baoGia = (sheets) => ({
 async function xuat(code, extra) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(baoGia([sheetMau(code, extra)])));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 const hangTen = (ws, cot, ten) => { let r = null; ws.eachRow((row, i) => { if (!r && chu(row.getCell(cot).value).trim() === ten) r = i; }); return r; };
 const nen = (cell) => cell.fill?.fgColor?.argb;

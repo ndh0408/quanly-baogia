@@ -23,6 +23,7 @@ import { parseQuoteWorkbook, computeSubtotal } from "../src/excelImport.js";
 import { extraTableSum } from "../src/quoteUtils.js";
 import { reconstructExportRows, retargetPastedFormulas, khopCotThanhTien } from "../web/src/lib/clipboard.ts";
 import { diffItems } from "../web/src/lib/importApply.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 // [SL thô, SL app dùng để hiện + tính tiền]
 const BANG = [
@@ -103,7 +104,7 @@ const baoGia = (items, extra = {}) => ({
 async function moTep(q) {
   const buf = await buildQuoteBuffer(q);
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-  return { ws: wb.worksheets[0], buf };
+  return { ws: trangBaoGia(wb), buf };
 }
 /** Mô phỏng Excel TÍNH LẠI sheet (fullCalcOnLoad): mỗi ô công thức tính từ CÁC Ô nó trỏ tới, không dùng
  *  số `result` đã ghi sẵn. Công thức Excel dùng "." thập phân và "," tách đối số → đổi "," thành ";". */

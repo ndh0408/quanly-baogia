@@ -20,6 +20,7 @@ import { pdfTotals, renderQuotePdf } from "../src/pdf.js";
 import { buildFormulaContext, evalEditorFormula } from "../src/quoteFormula.js";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { computeSubtotal } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 // [mô tả, hàng nhóm, hệ số đúng]
 const BANG = [
@@ -131,7 +132,7 @@ const baoGia = (items, { code = "marico_decor", groupSubtotal = true } = {}) => 
 async function moTep(q) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(q));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 /** Mô phỏng Excel TÍNH LẠI sheet (fullCalcOnLoad): mỗi ô công thức tính từ CÁC Ô nó trỏ tới, không dùng
  *  số `result` đã ghi sẵn. Công thức Excel dùng "." thập phân và "," tách đối số → đổi "," thành ";". */

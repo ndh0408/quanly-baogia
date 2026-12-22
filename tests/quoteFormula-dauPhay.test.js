@@ -3,6 +3,7 @@
 // xuất Excel không ra công thức.
 import { describe, it, expect } from "vitest";
 import { chuanHoaDauTachDoiSo, evalEditorFormula, translateFormula } from "../src/quoteFormula.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 describe("chuanHoaDauTachDoiSo (máy chủ)", () => {
   it.each([
@@ -44,7 +45,7 @@ describe("Xuất Excel: công thức dấu phẩy kiểu Excel tiếng Anh còn 
       ] }],
     };
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     let o = null;
     ws.eachRow((row) => row.eachCell((c) => { if (c.value && typeof c.value === "object" && /ROUND\(.*63000/.test(c.value.formula || "")) o = c; }));
     expect(o, "file Excel không có công thức ROUND(…63000…)").toBeTruthy();

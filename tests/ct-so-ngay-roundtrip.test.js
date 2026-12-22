@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
 import { toGridItems, giuTruongChiApp } from "../web/src/lib/importApply.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const baoGia = (code, items) => ({
   quoteNumber: "SN1", title: "Số ngày", toCompany: "Cty mẫu", city: "TP. Hồ Chí Minh", quoteDate: new Date("2026-09-25"), vatPercent: 8, hnTables: [],
@@ -15,7 +16,7 @@ async function roundTrip(q) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   const parsed = await parseQuoteWorkbook(Buffer.from(buf));
-  return { ws: wb.worksheets[0], sheet: parsed.sheets.find((s) => !s.skipped) };
+  return { ws: trangBaoGia(wb), sheet: parsed.sheets.find((s) => !s.skipped) };
 }
 
 describe("Số ngày: công thức sống qua xuất và nạp lại", () => {

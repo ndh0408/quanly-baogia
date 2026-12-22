@@ -11,6 +11,7 @@ import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { computeSubtotal, parseQuoteWorkbook } from "../src/excelImport.js";
 import { TEMPLATE_CONFIGS } from "../src/templateConfigs.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const baoGia = (code, items) => ({
   quoteNumber: "GN26L49", title: "Chèn hàng", toCompany: "Cty", vatPercent: 8, showTotals: true, city: "HCM",
@@ -28,7 +29,7 @@ const MUC = [
 async function moTep(code, items = MUC) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(baoGia(code, items)));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   const c = TEMPLATE_CONFIGS[code].items.columns;
   const hang = (ten) => { let r = 0; ws.eachRow((_row, rr) => { if (ws.getCell(`${c.name}${rr}`).value === ten) r = rr; }); return r; };
   return { wb, ws, c, hang };
@@ -74,7 +75,7 @@ describe("L49: hàng chèn dưới hàng nhóm (mang màu nhóm) mà có đủ h
     // Không có mã A1 thì mẫu phải ĐOÁN: một hàng chèn không được lật cách đánh số nhóm con của cả
     // sheet (→ đoán ra mẫu Banner → web ghép không được vào sheet đang có).
     const { wb: wbGoc } = await moTep(code);
-    if (boA1) wbGoc.worksheets[0].getCell("A1").value = null;
+    if (boA1) trangBaoGia(wbGoc).getCell("A1").value = null;
     const goc = await doc(wbGoc);
     expect(sheet.numberSubs).toBe(goc.numberSubs);
     expect(sheet.templateCode).toBe(goc.templateCode);
@@ -126,7 +127,7 @@ describe("L49 (hồi quy): nhóm chính bản BANNER nhãn số + ĐVT + SL + nh
     expect(computeSubtotal(sheet)).toBe(500000 + 900000);
     // Không đổi cách đánh số / mẫu đoán so với cùng tệp để nhãn mặc định "A".
     const { wb: wbGoc } = await moTep(code, MUC_BANNER(""));
-    if (boA1) wbGoc.worksheets[0].getCell("A1").value = null;
+    if (boA1) trangBaoGia(wbGoc).getCell("A1").value = null;
     const goc = await doc(wbGoc);
     expect(sheet.numberSubs).toBe(goc.numberSubs);
     expect(sheet.templateCode).toBe(goc.templateCode);
@@ -177,7 +178,7 @@ describe("L49 (đợt 3): hàng chèn dưới NHÓM mà để trống STT", () =
     expect(sheet.items.map((i) => i.kind)).toEqual(["section", "item", "item", "item", "subsection", "item"]);
     expect(computeSubtotal(sheet)).toBe(1000000 + 500000 + 900000 + 600000);
     const { wb: wbGoc } = await moTep(code);
-    if (boA1) wbGoc.worksheets[0].getCell("A1").value = null;
+    if (boA1) trangBaoGia(wbGoc).getCell("A1").value = null;
     const goc = await doc(wbGoc);
     expect(sheet.numberSubs).toBe(goc.numberSubs);
     expect(sheet.templateCode).toBe(goc.templateCode);
@@ -230,7 +231,7 @@ describe("L49 (phản biện đợt 3): hàng chèn dưới NHÓM CON bản BANN
     expect(sheet.items[1].warn).toBeUndefined();
     expect(computeSubtotal(sheet)).toBe(1000000 + 600000);
     const { wb: wbGoc } = await moTep(code, muc);
-    if (boA1) wbGoc.worksheets[0].getCell("A1").value = null;
+    if (boA1) trangBaoGia(wbGoc).getCell("A1").value = null;
     const goc = await doc(wbGoc);
     expect(sheet.numberSubs).toBe(goc.numberSubs);
     expect(sheet.templateCode).toBe(goc.templateCode);

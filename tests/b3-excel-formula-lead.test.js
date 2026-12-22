@@ -19,6 +19,7 @@ import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const TEN_CACH = " =SUM(1+1)";        // dấu cách rồi tới `=`
 const TEN_NBSP = " +84 khuyến mãi"; // no-break space (dán từ Word rất hay ra ký tự này)
@@ -48,7 +49,7 @@ async function chuTrongSheet(buffer) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
   const out = [];
-  wb.worksheets[0].eachRow({ includeEmpty: false }, (row) => {
+  trangBaoGia(wb).eachRow({ includeEmpty: false }, (row) => {
     row.eachCell({ includeEmpty: false }, (cell) => {
       if (typeof cell.value === "string") out.push(cell.value);
     });

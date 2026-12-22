@@ -13,6 +13,7 @@ import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { computeSubtotal, parseQuoteWorkbook } from "../src/excelImport.js";
 import { TEMPLATE_CONFIGS } from "../src/templateConfigs.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const baoGia = (code) => ({
   quoteNumber: "GN26L46", title: "Phí quản lý", toCompany: "Cty", vatPercent: 8, showTotals: true, city: "HCM",
@@ -28,7 +29,7 @@ const baoGia = (code) => ({
 async function tep(code, { chenPhi, stt = "", boA1 = false }) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(baoGia(code)));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   const c = TEMPLATE_CONFIGS[code].items.columns;
   let rB = 0, rS = 0;
   ws.eachRow((row, r) => {

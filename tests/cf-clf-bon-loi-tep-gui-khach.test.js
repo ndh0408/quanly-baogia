@@ -40,6 +40,7 @@ import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
 import { parseQuoteWorkbook } from "../src/excelImport.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const CLF = ["clofull_decor", "clofull_banner", "clofull_conngay"];
 const GN = ["marico_decor", "gn_banner", "unibenfood"];
@@ -101,7 +102,7 @@ describe("Colorfull — bốn lỗi của tệp gửi khách", () => {
     // thức `=SUM(...)`, nên MÀU NỀN trở thành dấu hiệu duy nhất còn lại để nhận ra hàng nhóm.
     for (const ma of [...CLF, ...GN]) {
       const wb = await moFile(await buildQuoteBuffer(baoGia(ma)));
-      const ws = wb.worksheets[0];
+      const ws = trangBaoGia(wb);
       const oCon = timO(ws, /^Nhom con B1$/);
       expect(oCon, `${ma}: không thấy hàng nhóm con trong tệp xuất`).toBeTruthy();
       const rCon = +oCon.address.replace(/^[A-Z]+/, "");
@@ -116,7 +117,7 @@ describe("Colorfull — bốn lỗi của tệp gửi khách", () => {
       ws.getCell(`${cotGia}${rCon}`).value = 400_000;   // khách gõ số đè, công thức biến mất
       const kq = await parseQuoteWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
 
-      const mucs = kq.sheets?.[0]?.items || [];
+      const mucs = kq.sheets?.find((s) => !s.skipped)?.items || [];
       expect(mucs.map((i) => i.kind).join(","), `${ma}: hàng NHÓM CON bị nạp thành hạng mục thật`)
         .toBe("section,item,subsection,item");
       const tien = mucs.filter((i) => i.kind === "item")
@@ -132,7 +133,7 @@ describe("Colorfull — bốn lỗi của tệp gửi khách", () => {
     // chữ mồi "logo cty khách hàng" đã kịp nhân ra ô phụ. Excel vẽ theo ô chủ nên mắt thường
     // không thấy — nhưng bỏ gộp trong Excel là đỏ hiện lại, và mọi công cụ đọc ô phụ vẫn thấy đỏ.
     for (const ma of CLF) {
-      const ws = (await moFile(await buildQuoteBuffer(baoGia(ma)))).worksheets[0];
+      const ws = trangBaoGia(await moFile(await buildQuoteBuffer(baoGia(ma))));
       const o = timO(ws, /^Kính gửi/);
       expect(o, `${ma}: không thấy khối Kính gửi`).toBeTruthy();
       const vung = (ws.model?.merges || []).find((v) => v.startsWith(`${o.address}:`));
@@ -161,7 +162,7 @@ describe("Colorfull — bốn lỗi của tệp gửi khách", () => {
       return q;
     };
     for (const ma of [...CLF, ...GN]) {
-      const ws = (await moFile(await buildQuoteBuffer(bgCoGhiChu(ma)))).worksheets[0];
+      const ws = trangBaoGia(await moFile(await buildQuoteBuffer(bgCoGhiChu(ma))));
       const do_ = [];
       for (let r = 1; r <= ws.rowCount; r++) {
         for (const L of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"]) {
@@ -175,7 +176,7 @@ describe("Colorfull — bốn lỗi của tệp gửi khách", () => {
 
   it("[3] hàng 'Kính gửi' đủ cao cho MỌI dòng — kể cả khi mọi trường đều ngắn", async () => {
     for (const ma of CLF) {
-      const ws = (await moFile(await buildQuoteBuffer(baoGia(ma)))).worksheets[0];
+      const ws = trangBaoGia(await moFile(await buildQuoteBuffer(baoGia(ma))));
       const o = timO(ws, /^Kính gửi/);
       const r = +o.address.replace(/^[A-Z]+/, "");
       const soDong = chu(o.value).split("\n").length;
@@ -194,7 +195,7 @@ describe("Colorfull — bốn lỗi của tệp gửi khách", () => {
     for (const ma of CLF) {
       const bg = baoGia(ma);
       bg.sheets[0].items.unshift({ order: 0, kind: "info", name: INFO, unit: "", quantity: 0, unitPrice: 0, notes: "" });
-      const ws = (await moFile(await buildQuoteBuffer(bg))).worksheets[0];
+      const ws = trangBaoGia(await moFile(await buildQuoteBuffer(bg)));
       const o = timO(ws, /Thông tin chương trình/);
       expect(o, `${ma}: không thấy dải thông tin chương trình`).toBeTruthy();
       const r = +o.address.replace(/^[A-Z]+/, "");
@@ -222,7 +223,7 @@ describe("Colorfull — bốn lỗi của tệp gửi khách", () => {
   it("[4] ghi chú người dùng giữ ĐỦ dòng và hàng đủ cao", async () => {
     const canCo = GHI_CHU.split("\n").length + 1;   // cộng dòng nhãn "* Ghi chú:"
     for (const ma of CLF) {
-      const ws = (await moFile(await buildQuoteBuffer(baoGia(ma)))).worksheets[0];
+      const ws = trangBaoGia(await moFile(await buildQuoteBuffer(baoGia(ma))));
       const o = timO(ws, /^\* ?Ghi chú/i);
       expect(o, `${ma}: không thấy ô ghi chú`).toBeTruthy();
       const t = chu(o.value);

@@ -5,6 +5,7 @@ import ExcelJS from "exceljs";
 import { chuanHoaDauTachDoiSo, evalEditorFormula, translateFormula } from "../src/quoteFormula.js";
 import { chuanHoaDauTachDoiSo as chuanHoaWeb, evalFormula as evalWeb } from "../web/src/lib/formula.ts";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const O = { E2: 8.8, F1: 58000, F2: 57000, F3: 1050000, G3: 1234.5 };
 const refs = { cell: (a) => O[a.replace(/\$/g, "").toUpperCase()] ?? 0, range: () => [] };
@@ -77,7 +78,7 @@ describe("tệp xuất thật", () => {
   });
   const donGiaB = async (q) => {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q));
-    const ws = wb.worksheets[0];
+    const ws = trangBaoGia(wb);
     let r = null; ws.eachRow((row, i) => { if (row.getCell("C").value === "B") r = i; });
     return ws.getCell(`G${r}`).value;
   };

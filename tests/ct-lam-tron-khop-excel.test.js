@@ -15,6 +15,7 @@ import ExcelJS from "exceljs";
 import { evalEditorFormula } from "../src/quoteFormula.js";
 import { evalFormula as evalWeb } from "../web/src/lib/formula.ts";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const CA_EXCEL = [
   ["=ROUNDUP(3000*1,1;-2)", 3300],
@@ -94,7 +95,7 @@ function baoGia(itemB) {
 }
 async function oDonGiaHangB(q) {
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(q));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   let hang = null;
   ws.eachRow((row, r) => row.eachCell((c) => { if (c.value === "B") hang = r; }));
   expect(hang, "không thấy hàng B").toBeTruthy();

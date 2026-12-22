@@ -15,6 +15,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer, soDongKhiXuongHang } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 async function xuat(code, { anh = false, title = "Moana" } = {}) {
   const wb = new ExcelJS.Workbook();
@@ -23,7 +24,7 @@ async function xuat(code, { anh = false, title = "Moana" } = {}) {
     city: "TP. Hồ Chí Minh", quoteDate: new Date("2026-09-24"),
     sheets: [{ order: 1, name: "", showImages: anh, template: { code }, items: [{ order: 0, kind: "item", name: "A", unit: "cái", quantity: 1, unitPrice: 1000 }] }],
   }));
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 
 describe("Colorfull: hàng tiêu đề cột đủ cao cho 'THÀNH TIỀN / (VNĐ)' hai dòng", () => {

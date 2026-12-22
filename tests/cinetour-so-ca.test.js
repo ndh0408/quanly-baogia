@@ -21,6 +21,7 @@ import { extraTableSum, bangNoiBoCoNgay, bangNoiBoCoCa, chuanHoaSoCaTheoCoCa, sa
 import { loiKhoaHangNoiBoDaDuyet } from "../src/hnDuyetHang.js";
 import { chupHang } from "../src/khoanChi.js";
 import { sheetTotals, quoteTotals, lineAmount } from "../shared/quote-math.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const MA = {
   gnKhong: "gn_cinetour", gnCo: "gn_cinetour_conngay",
@@ -127,7 +128,7 @@ describe("XUẤT EXCEL bốn mẫu CINETOUR — cột, công thức, tổng sau 
       for (const nhom of [false, true]) {
         const sh = sheetMau(ma, coNgay, { groupSubtotal: nhom, discount: nhom ? 100_000 : 0 });
         const q = baoGiaMau([sh]);
-        const ws = (await moTep(await buildQuoteBuffer(q))).worksheets[0];
+        const ws = trangBaoGia(await moTep(await buildQuoteBuffer(q)));
         const hd = c.items.headerRow;
         expect(hoaKhongDau(chu(ws.getCell(`${cot.shifts}${hd}`).value)), `${ma}: tiêu đề Số Ca`).toBe("SỐ CA");
         expect(hoaKhongDau(chu(ws.getCell(`${cot.quantity}${hd}`).value))).toBe("SỐ LƯỢNG");
@@ -168,7 +169,7 @@ describe("XUẤT EXCEL bốn mẫu CINETOUR — cột, công thức, tổng sau 
 
   it("mẫu thường KHÔNG đổi: cùng báo giá (hàng còn giữ số ca) xuất mẫu GN không ngày không nhân Số Ca", async () => {
     const sh = sheetMau("marico_decor", false);
-    const ws = (await moTep(await buildQuoteBuffer(baoGiaMau([sh])))).worksheets[0];
+    const ws = trangBaoGia(await moTep(await buildQuoteBuffer(baoGiaMau([sh]))));
     const tieuDe = [];
     ws.getRow(11).eachCell((c) => tieuDe.push(hoaKhongDau(chu(c.value))));
     expect(tieuDe).not.toContain("SỐ CA");

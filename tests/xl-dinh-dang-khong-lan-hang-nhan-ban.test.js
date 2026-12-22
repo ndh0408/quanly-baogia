@@ -16,6 +16,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const item = (name) => ({ kind: "item", name, detail: "", unit: "cái", quantity: 1, unitPrice: 100000, days: null, notes: "" });
 const baoGia = (code, n, dacBiet) => {
@@ -30,7 +31,7 @@ const baoGia = (code, n, dacBiet) => {
 async function oTen(quote) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildQuoteBuffer(quote));
-  const ws = wb.worksheets[0];
+  const ws = trangBaoGia(wb);
   const ra = [];
   ws.eachRow((row, r) => {
     const c = row.getCell("C");

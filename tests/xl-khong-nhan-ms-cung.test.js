@@ -24,6 +24,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { buildQuoteBuffer } from "../src/excel.js";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 /** Chữ trong một ô, gộp cả rich text. */
 const chu = (v) =>
@@ -67,7 +68,7 @@ const baoGia = (templateCode) => ({
 async function moFile(buf) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  return wb.worksheets[0];
+  return trangBaoGia(wb);
 }
 
 describe("Không nhãn danh xưng nhúng cứng trong file xuất", () => {

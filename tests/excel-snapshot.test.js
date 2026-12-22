@@ -52,7 +52,10 @@ async function snapshot(quote) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   const dump = [];
-  wb.eachSheet((ws) => {
+  // Từ 2026-12-22 tab "Tổng Báo Giá" đứng ĐẦU tệp. Ở đây vẫn đọc nó SAU CÙNG như trước: tám mã băm giữ nguyên chính là bằng
+  // chứng lượt đó chỉ đổi chỗ tab, không đổi ô nào. Thứ tự tab chốt riêng ở tests/excel.test.js.
+  const laTong = (ws) => ws.name === "Tổng Báo Giá";
+  [...wb.worksheets.filter((ws) => !laTong(ws)), ...wb.worksheets.filter(laTong)].forEach((ws) => {
     const cells = [];
     ws.eachRow({ includeEmpty: false }, (row, r) => {
       row.eachCell({ includeEmpty: false }, (cell, c) => {
