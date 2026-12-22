@@ -12,12 +12,14 @@ Hệ thống **không đánh phiên bản theo semver** — nó là công cụ n
 không phát hành gói. Nên nhật ký gom **theo ngày**, và "phiên bản" của một bản triển khai chính là
 git SHA của nó (xem [docs/operations/DEPLOYMENT.md](docs/operations/DEPLOYMENT.md)).
 
-**1141 commit**, từ 2026-05-29 tới 2026-12-22.
+**1143 commit**, từ 2026-05-29 tới 2026-12-22.
 
 ---
 
 ## 2026-12-22
 
+- `9c3b227` feat(nhân sự): chọn năm như các trang danh sách khác
+- `0c85141` docs(CHANGELOG): sinh lại cho sheet tổng đứng đầu tệp Excel
 - `2957526` feat(xuất Excel): sheet "Tổng Báo Giá" đứng đầu tệp thay vì nằm cuối
 - `2e7b8eb` docs(CHANGELOG): sinh lại cho cột Chứng từ VAT 8% / 10%
 - `5dba64b` feat(bảng nội bộ): cột Chứng từ chọn thẳng VAT 8% / VAT 10%; "TT có thuế" đổi thành "TT sau thuế"
