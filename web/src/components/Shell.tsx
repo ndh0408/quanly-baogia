@@ -93,6 +93,7 @@ import { QuoteListPage } from "../pages/QuoteList";
 import { ProjectsPage } from "../pages/Projects";
 import { InvoicesPage } from "../pages/Invoices";
 import { InvoicesInPage } from "../pages/InvoicesIn";
+import { DuyetChiPage } from "../pages/DuyetChi";
 // CHỈ lấy kiểu — `import type` bị xoá khi biên dịch nên trình soạn vẫn ở chunk riêng.
 import type { QuoteEditorPage as QuoteEditorThat } from "../pages/QuoteEditor";
 // Lazy-load các trang NẶNG/route-riêng (editor + lưới + công thức/clipboard, wizard, view HN) → tách
@@ -151,6 +152,7 @@ const ICON: Record<string, ReactNode> = {
   projects: <svg {...S}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>,
   invoices: <svg {...S}><path d="M6 3h9l4 4v14l-2.5-1.5L14 21l-2.5-1.5L9 21l-2.5-1.5L4 21V5a2 2 0 0 1 2-2z" /><line x1="11.5" y1="14" x2="11.5" y2="8.5" /><polyline points="9,11 11.5,8.5 14,11" /></svg>,
   "invoices-in": <svg {...S}><path d="M6 3h9l4 4v14l-2.5-1.5L14 21l-2.5-1.5L9 21l-2.5-1.5L4 21V5a2 2 0 0 1 2-2z" /><line x1="11.5" y1="8.5" x2="11.5" y2="14" /><polyline points="9,11.5 11.5,14 14,11.5" /></svg>,
+  "duyet-chi": <svg {...S}><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M8.5 12.2l2.4 2.3 4.6-4.8" /></svg>,
   users: <svg {...S}><circle cx="9" cy="8" r="3.2" /><path d="M3.5 20a5.5 5.5 0 0 1 11 0" /><path d="M16 5.2a3 3 0 0 1 0 5.6" /><path d="M17.5 20a5.5 5.5 0 0 0-3-4.9" /></svg>,
   permissions: <svg {...S}><path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z" /></svg>,
   audit: <svg {...S}><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></svg>,
@@ -195,6 +197,7 @@ const NAV: Nav[] = [
   // GIỮ khoá `invoices` (link / dấu trang / Dashboard "Cần xử lý" vẫn trỏ #/invoices). Trang ĐẦU VÀO đứng ngay sau.
   { key: "invoices", label: "Hóa đơn đầu ra", group: "Quản trị", perm: "invoice:page" },
   { key: "invoices-in", label: "Hóa đơn đầu vào", group: "Quản trị", perm: "invoice:page" },
+  { key: "duyet-chi", label: "Duyệt chi", group: "Quản trị", perm: "invoice:input:approve" },
   { key: "users", label: "Quản lý nhân viên", group: "Quản trị", perm: "user:manage" },
   { key: "permissions", label: "Phân quyền", group: "Quản trị", perm: "user:manage" },
   { key: "audit", label: "Nhật ký hoạt động", group: "Quản trị", perm: "audit:view" },
@@ -510,7 +513,8 @@ export function Shell({ me, onMe, onPreview }: { me: Me; onMe: (m: Me) => void; 
   // #/rnew và #/redit/:id KHÔNG nằm trong mảng NAV → `denied` ở trên luôn false, nên trước đây gõ
   // thẳng hash là vào ngay trình soạn mở khoá kèm nút Lưu. Gác riêng cho nhánh này: tạo mới cần
   // quote:create, mở sửa cần quote:read:own. (hasOne đã tự chấp nhận bản :all.) Server vẫn là chốt cuối.
-  const editorDenied = isEditor && !has(isNewEditor ? "quote:create" : "quote:read:own");
+  // Kế toán (quote:read:converted) xem được báo giá KHÁCH ĐÃ CHỐT; báo giá nháp thì máy chủ 403 và trình soạn báo lỗi.
+  const editorDenied = isEditor && !has(isNewEditor ? "quote:create" : ["quote:read:own", "quote:read:converted"]);
   // Tạo báo giá mới → wizard React. account_hn / tài khoản chi phí KHÔNG có quote:create nên rơi
   // xuống nhánh trang thường và bị `denied` chặn — TRƯỚC ĐÂY chúng rơi vào iframe `/app?embed=1#/new`,
   // là đường DUY NHẤT còn phụ thuộc SPA cũ (bỏ qua luôn cả cổng `denied`).
@@ -610,6 +614,7 @@ export function Shell({ me, onMe, onPreview }: { me: Me; onMe: (m: Me) => void; 
               : key === "projects" ? <ProjectsPage me={me} />
               : key === "invoices" ? <InvoicesPage me={me} />
               : key === "invoices-in" ? <InvoicesInPage me={me} />
+              : key === "duyet-chi" ? <DuyetChiPage />
               : key === "profile" ? <ProfilePage me={me} onMe={onMe} />
               : key === "notifications" ? <NotificationsPage onBadge={refreshBadge} />
               : key === "employees" ? <EmployeesPage me={me} query={query} onQuery={setQuery} />

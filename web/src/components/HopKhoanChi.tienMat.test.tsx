@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 // HÌNH THỨC THANH TOÁN của khoản chi (chủ repo 2026-10-07: "cái thanh toán hóa đơn đầu vào có khi là tiền mặt ấy nhen").
 //
-//   · Hộp Khoản chi: tích "Đã chi" → chọn Chuyển khoản / Tiền mặt (hàng chứng từ TM gợi ý Tiền mặt); đổi được sau đó (Lưu chỉ
-//     gửi `paidMethod`); bỏ tích không kèm hình thức. Tiền mặt: ô ảnh thành "Ảnh phiếu chi (không bắt buộc)".
+//   · Hộp Khoản chi: hình thức nằm ở TỪNG LẦN CHI (hàng chứng từ TM gợi ý Tiền mặt — CacLanChi.test.tsx); khoản chi từ trước khi
+//     có lệnh chi thì đổi ở hộp (Lưu chỉ gửi `paidMethod`). Tiền mặt: ô ảnh thành "Ảnh phiếu chi (không bắt buộc)".
 //   · Ô Kế toán ở trang Hóa đơn đầu vào: "✓ Đã chi · tiền mặt · <ngày>", KHÔNG "⚠ chưa có ảnh"; chuyển khoản + khoản cũ như trước.
 //   · Cột Thanh toán chỉ-xem của bảng nội bộ: "✓ Đã TT tiền mặt <ngày>" (VAT: "… · chưa VAT"); khoản cũ như trước.
 //   · Bộ lọc "Đã TT · tiền mặt / chuyển khoản", tìm "tiền mặt"; Nhật ký đọc "Hình thức chi: Chuyển khoản → Tiền mặt".
@@ -109,29 +109,24 @@ const tich = () => document.querySelector<HTMLInputElement>('input[name="paid"]'
 const nhanAnh = () => [...document.querySelectorAll(".inv-in-hop .inv-in-hop-nhan")].map((x) => x.textContent).find((t) => /^Ảnh/.test(t ?? ""));
 
 describe("Hộp Khoản chi — hình thức thanh toán", () => {
-  it("chưa tích: KHÔNG có ô hình thức; tích hàng chứng từ TM → gợi ý Tiền mặt, ô ảnh 'Ảnh phiếu chi (không bắt buộc)'; Lưu gửi paidMethod tien-mat", async () => {
+  it("chưa có lệnh nào được duyệt → 'Đã chi' cả khoản KHOÁ kèm cách làm; không có ô hình thức riêng của khoản", () => {
     hopKt(dong({ chungTu: "TM" }));
     expect(document.querySelector('input[name="paidMethod"]')).toBeNull();
-    await act(async () => { tich().click(); });
-    expect(chon("tien-mat").checked).toBe(true);
-    expect(chon("chuyen-khoan").checked).toBe(false);
-    expect(nhanAnh()).toBe("Ảnh phiếu chi (không bắt buộc)");
-    expect(document.querySelector(".inv-in-hop")!.textContent).toMatch(/Chưa có ảnh phiếu chi — tiền mặt không bắt buộc/);
-    expect(document.querySelector(".inv-in-hop")!.textContent).toMatch(/Gợi ý theo chứng từ TM/);
-    await act(async () => { nutHop("Lưu")!.click(); });
-    expect(h.ghi).toHaveBeenCalledWith(9, "sheet", "r1", { baseVersion: 2, paid: true, paidMethod: "tien-mat" });
+    expect(tich().disabled).toBe(true);
+    expect(document.querySelector(".inv-in-hop")!.textContent).toMatch(/Được duyệt thì bấm Thanh toán/);
   });
 
-  it("tích hàng VAT → mặc định Chuyển khoản, nhãn ảnh như cũ; đổi sang Tiền mặt trước khi Lưu → gửi tien-mat", async () => {
-    hopKt(dong({ chungTu: "VAT" }));
-    await act(async () => { tich().click(); });
-    expect(chon("chuyen-khoan").checked).toBe(true);
-    expect(nhanAnh()).toBe("Ảnh chứng từ (ủy nhiệm chi)");
-    expect(document.querySelector(".inv-in-hop")!.textContent).toMatch(/Chưa có ảnh chứng từ\./);
-    await act(async () => { chon("tien-mat").click(); });
+  it("mọi lần đã trả bằng tiền mặt → 'Ảnh phiếu chi (không bắt buộc)'; có lần chuyển khoản → 'Ảnh chứng từ (ủy nhiệm chi)'", () => {
+    const tra = (id: string, method: "tien-mat" | "chuyen-khoan") => ({
+      id, date: "2026-12-20", amount: 50, method, note: null, byId: 1, byName: "KT", at: NGAY, duyetLuc: NGAY, duyetBoi: "D",
+      tuChoiLuc: null, tuChoiBoi: null, tuChoiLyDo: null, chiLuc: NGAY, chiBoi: "KT",
+    });
+    hopKt(dong({ paymentParts: [tra("a", "tien-mat")], daChiLan: 50 }));
     expect(nhanAnh()).toBe("Ảnh phiếu chi (không bắt buộc)");
-    await act(async () => { nutHop("Lưu")!.click(); });
-    expect(h.ghi).toHaveBeenCalledWith(9, "sheet", "r1", { baseVersion: 2, paid: true, paidMethod: "tien-mat" });
+    expect(document.querySelector(".inv-in-hop")!.textContent).toMatch(/Chưa có ảnh phiếu chi — tiền mặt không bắt buộc/);
+    expect(nutHop("Chọn ảnh…"), "mới chi một phần đã đính ảnh được").toBeDefined();
+    hopKt(dong({ paymentParts: [tra("a", "tien-mat"), tra("b", "chuyen-khoan")], daChiLan: 100, paid: true, paidAt: NGAY }));
+    expect(nhanAnh()).toBe("Ảnh chứng từ (ủy nhiệm chi)");
   });
 
   it("khoản ĐÃ chi cũ (không có hình thức) = Chuyển khoản; đổi sang Tiền mặt → Lưu gửi ĐÚNG { baseVersion, paidMethod }", async () => {

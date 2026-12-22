@@ -27,6 +27,7 @@
 // nên phải lọc ngay tại chỗ đọc, không thể tin dữ liệu đã nằm sẵn trong bảng.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/db.js";
 import { readProofDataUrl } from "../src/paymentProof.js";
@@ -101,6 +102,7 @@ describe.runIf(dbAvailable)("chứng từ thanh toán: data-URL phải hợp l�
   });
 
   it("hàng nội bộ (route kế toán): ảnh PNG hợp lệ vẫn qua được (không siết nhầm luồng thật)", async () => {
+    await duyetChiSan(quoteId, "sheet", RID);
     const res = await admin.put(`/api/quotes/input-invoices/${quoteId}/sheet/${RID}`).send({ baseVersion: 0, paid: true, paidProof: ANH_THAT });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.row).toMatchObject({ paid: true, hasPaidProof: true });

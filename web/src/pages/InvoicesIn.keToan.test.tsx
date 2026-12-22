@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 //
 // Trang HÓA ĐƠN ĐẦU VÀO — CỘT "KẾ TOÁN" + HỘP "KHOẢN CHI" (chủ repo 2026-10-06: "cái thanh toán bên đó là cho kế toán,
-// không nằm trong kia nữa"). Kế toán tích ĐÃ CHI + ảnh chứng từ (invoice:input:pay), ghi Ngày hóa đơn + Ghi chú kế toán
+// không nằm trong kia nữa"). Kế toán lập lệnh chi từng lần, tích ĐÃ CHI + ảnh chứng từ (invoice:input:pay), ghi Ghi chú kế toán
 // (invoice:edit) ngay trên trang này; máy chủ: PUT /api/quotes/input-invoices/:quoteId/:side/:rid.
 //
 // Bài này khoá phía trình duyệt: ai thấy nút, lệnh ghi gửi ĐÚNG khoản + CHỈ trường đã đổi, bỏ tích không kèm ảnh, hộp
@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { InputInvoiceRow, InputInvoicesResp, KhoanChiDto } from "../lib/api";
+import type { InputInvoiceRow, InputInvoicesResp, KhoanChiDto, LanChi } from "../lib/api";
 
 const h = vi.hoisted(() => ({
   resp: null as unknown,
@@ -73,11 +73,18 @@ const hang = (over: Partial<InputInvoiceRow> = {}): InputInvoiceRow => {
   const side = r.category === "hanoi" ? "hn" : r.side;
   return { ...r, side, key: over.key ?? `${r.quoteId}:${side}:${r.rid}` };
 };
+/** Một lần chi ĐÃ DUYỆT, chưa trả — có nó (đủ thành tiền) thì ô "Đã chi" cả khoản mới tích được. */
+const lanChi = (o: Partial<LanChi> = {}): LanChi => ({
+  id: "l1", date: null, amount: 1000, method: "chuyen-khoan", note: null, byId: 1, byName: "KT", at: "2026-10-01T03:00:00.000Z",
+  duyetLuc: "2026-10-02T03:00:00.000Z", duyetBoi: "Người duyệt", tuChoiLuc: null, tuChoiBoi: null, tuChoiLyDo: null, chiLuc: null, chiBoi: null, ...o,
+});
+const DA_DUYET_TT = () => ({ paymentParts: [lanChi()], daChiLan: 0 });
 /** Phản hồi PUT 200: phần kế toán của dòng sau khi ghi. */
 const dto = (r: InputInvoiceRow, over: Partial<KhoanChiDto> = {}): KhoanChiDto => ({
   key: r.key, quoteId: r.quoteId, side: r.side, rid: r.rid ?? "", version: r.version + 1,
   paid: r.paid, paidAt: r.paidAt, paidByName: r.paidByName, hasPaidProof: r.hasPaidProof, proofs: r.proofs,
   paidAmount: r.paidAmount, tienDoi: r.tienDoi, invoiceDate: r.invoiceDate, accountingNote: r.accountingNote,
+  paymentParts: r.paymentParts ?? [], daChiLan: r.daChiLan ?? 0,
   keToanCapNhatLuc: "2026-10-06T03:00:00.000Z", keToanCapNhatBoi: "KT", nguon: "bang", ...over,
 });
 
@@ -111,7 +118,7 @@ afterEach(() => {
 });
 
 const dongBang = () => [...khung.querySelectorAll("tbody tr")] as HTMLElement[];
-const tenDong = () => dongBang().map((r) => r.querySelectorAll("td")[2].querySelector("div")!.textContent);
+const tenDong = () => dongBang().map((r) => r.querySelector("td.inv-in-hm div")!.textContent);
 const oKeToan = (i = 0) => dongBang()[i].querySelector("td.inv-in-kt") as HTMLElement;
 const nutKeToan = (i = 0) => oKeToan(i).querySelector("button[data-ke-toan]") as HTMLButtonElement | null;
 const hopThoai = () => khung.querySelector('[role="dialog"]') as HTMLElement | null;
@@ -144,11 +151,13 @@ describe("ô 'Kế toán' — ai thấy nút, ô hiện gì", () => {
     expect(css, "bóng trái riêng cho chế độ tối").toMatch(/\[data-theme="dark"\] \.inv-in-table \.inv-in-kt \{[^}]*box-shadow/);
   });
 
-  it("ba dòng: '✓ Đã chi · ngày' + 📎 / '⚠ chưa có ảnh' | 'Chưa chi'; 'HĐ dd/mm/yyyy' | 'HĐ —'; ghi chú cắt một dòng (đủ chữ ở title)", async () => {
+  it("ba dòng: '✓ Đã chi · ngày' + 📎 / '⚠ chưa có ảnh' | 'Chưa chi'; 'TT dd/mm/yyyy' theo lần chi | 'HĐ dd/mm/yyyy' đã ghi trước đây | mời nhập số tiền; ghi chú cắt một dòng (đủ chữ ở title)", async () => {
     await mo([
       hang({ paid: true, paidAt: "2026-10-03T03:00:00.000Z", hasPaidProof: true, invoiceDate: "2026-10-05", accountingNote: "HĐ đỏ số 0012345 — đã nhận bản gốc" }),
       hang({ paid: true, paidAt: "2026-10-04T03:00:00.000Z", hasPaidProof: false }),
       hang(),
+      hang({ paymentParts: [lanChi({ amount: 400, date: "2026-10-07", chiLuc: "2026-10-07T03:00:00.000Z" })], daChiLan: 400 }),
+      hang(DA_DUYET_TT()),
     ]);
     expect(oKeToan(0).textContent).toContain("✓ Đã chi · 03/10/2026");
     expect(oKeToan(0).querySelector('[aria-label="Có ảnh chứng từ"]')!.textContent).toBe("📎");
@@ -157,8 +166,11 @@ describe("ô 'Kế toán' — ai thấy nút, ô hiện gì", () => {
     expect(ghiChu.getAttribute("title")).toBe("HĐ đỏ số 0012345 — đã nhận bản gốc");
     expect(oKeToan(1).textContent).toContain("⚠ chưa có ảnh");
     expect(oKeToan(2).textContent).toContain("Chưa chi");
-    expect(oKeToan(2).textContent).toContain("HĐ —");
+    expect(oKeToan(2).textContent).toContain("Nhập số tiền chi");
     expect(oKeToan(2).querySelector(".inv-in-kt-ghichu")).toBeNull();
+    expect(oKeToan(3).textContent, "mới chi một phần").toContain("Đã chi 400 / 1.000");
+    expect(oKeToan(3).textContent).toContain("TT 07/10/2026");
+    expect(oKeToan(4).querySelector(".inv-in-kt-tra")!.textContent, "lệnh vừa được duyệt là việc phải làm").toBe("Thanh toán lần 1: 1.000");
   });
 
   it("huy hiệu ⚠ khi số tiền đổi sau khi chi — nêu số đã chi và số hiện tại", async () => {
@@ -202,7 +214,7 @@ describe("ô 'Kế toán' — ai thấy nút, ô hiện gì", () => {
 
 describe("hộp 'Khoản chi' — lệnh ghi", () => {
   it("Lưu gọi api.ghiKhoanChi ĐÚNG (quoteId, side, rid) với CHỈ trường đã đổi + baseVersion", async () => {
-    const r = hang({ quoteId: 41, rid: "rid/có dấu", version: 2, invoiceDate: "2026-10-01" });
+    const r = hang({ quoteId: 41, rid: "rid/có dấu", version: 2, invoiceDate: "2026-10-01", ...DA_DUYET_TT() });
     await mo([r]);
     await moHop();
     expect(hopThoai()).not.toBeNull();
@@ -211,24 +223,25 @@ describe("hộp 'Khoản chi' — lệnh ghi", () => {
     h.ghi.mockResolvedValue({ row: dto(r, { paid: true, paidAt: "2026-10-06T03:00:00.000Z", accountingNote: "Đã nhận HĐ đỏ" }) });
     await bam(nutTrongHop("Lưu")!);
     expect(h.ghi).toHaveBeenCalledTimes(1);
-    expect(h.ghi.mock.calls[0]).toEqual([41, "sheet", "rid/có dấu", { baseVersion: 2, paid: true, paidMethod: "chuyen-khoan", accountingNote: "Đã nhận HĐ đỏ" }]);
+    expect(h.ghi.mock.calls[0]).toEqual([41, "sheet", "rid/có dấu", { baseVersion: 2, paid: true, accountingNote: "Đã nhận HĐ đỏ" }]);
     expect(hopThoai(), "lưu xong đóng hộp").toBeNull();
   });
 
-  it("dòng Hà Nội đi phía 'hn'; ngày gửi 'YYYY-MM-DD', xoá ngày gửi null", async () => {
+  it("dòng Hà Nội đi phía 'hn'; NGÀY THANH TOÁN của lần chi gửi 'YYYY-MM-DD', xoá ngày gửi null", async () => {
     const a = hang({ category: "hanoi", quoteId: 50, rid: "hn1", tableName: "Giá Hà Nội", sheetId: null, sheetCode: null, sheetName: null });
-    const b = hang({ quoteId: 51, rid: "s1", version: 5, invoiceDate: "2026-10-01" });
+    const b = hang({ quoteId: 51, rid: "s1", version: 5, paymentParts: [lanChi({ date: "2026-10-01" })] });
     await mo([a, b]);
     await moHop(0);
-    go(trongHop('input[name="invoiceDate"]'), "2026-10-05");
-    h.ghi.mockResolvedValue({ row: dto(a, { invoiceDate: "2026-10-05" }) });
-    await bam(nutTrongHop("Lưu")!);
-    expect(h.ghi.mock.calls[0]).toEqual([50, "hn", "hn1", { baseVersion: 0, invoiceDate: "2026-10-05" }]);
+    go(trongHop('input[name^="lanTien-"]'), "600");
+    go(trongHop('input[name^="lanNgay-"]'), "2026-10-05");
+    h.ghi.mockResolvedValue({ row: dto(a) });
+    await bam(nutTrongHop("Lưu & gửi duyệt")!);
+    expect(h.ghi.mock.calls[0]).toEqual([50, "hn", "hn1", { baseVersion: 0, paymentParts: [{ date: "2026-10-05", amount: 600, method: "chuyen-khoan", note: null }] }]);
     await moHop(1);
-    go(trongHop('input[name="invoiceDate"]'), "");
-    h.ghi.mockResolvedValue({ row: dto(b, { invoiceDate: null }) });
+    go(trongHop('input[name="lanNgay-l1"]'), "");
+    h.ghi.mockResolvedValue({ row: dto(b) });
     await bam(nutTrongHop("Lưu")!);
-    expect(h.ghi.mock.calls[1]).toEqual([51, "sheet", "s1", { baseVersion: 5, invoiceDate: null }]);
+    expect(h.ghi.mock.calls[1], "chỉ đổi ngày: không phải lệnh mới nên nút vẫn là 'Lưu'").toEqual([51, "sheet", "s1", { baseVersion: 5, paymentParts: [{ id: "l1", date: null, amount: 1000, method: "chuyen-khoan", note: null, chi: false }] }]);
   });
 
   it("BỎ tích phải qua hộp xác nhận (ảnh hiện tại RÚT khỏi khoản, vẫn giữ lịch sử); thân là {paid:false} — KHÔNG có khoá paidProof", async () => {
@@ -251,7 +264,7 @@ describe("hộp 'Khoản chi' — lệnh ghi", () => {
   });
 
   it("chọn ảnh khi tích → gửi kèm data-URL đã nén; 415 → báo đúng lời máy chủ, GIỮ ảnh vừa chọn, không nạp lại; Lưu lại vẫn gửi ảnh", async () => {
-    const r = hang({ version: 1 });
+    const r = hang({ version: 1, ...DA_DUYET_TT() });
     await mo([r]);
     await moHop();
     await bam(trongHop('input[name="paid"]'));
@@ -263,7 +276,7 @@ describe("hộp 'Khoản chi' — lệnh ghi", () => {
     const goiTruoc = h.goi;
     h.ghi.mockRejectedValueOnce(new ApiError("Nội dung không phải ảnh PNG/JPG/WEBP", 415, { error: "Nội dung không phải ảnh PNG/JPG/WEBP", code: "khong-phai-anh" }));
     await bam(nutTrongHop("Lưu")!);
-    expect(h.ghi.mock.calls[0][3]).toEqual({ baseVersion: 1, paid: true, paidMethod: "chuyen-khoan", paidProof: h.anhNen });
+    expect(h.ghi.mock.calls[0][3]).toEqual({ baseVersion: 1, paid: true, paidProof: h.anhNen });
     expect(h.toast).toHaveBeenCalledWith("Nội dung không phải ảnh PNG/JPG/WEBP", "error");
     expect(hopThoai(), "hộp còn mở").not.toBeNull();
     expect(trongHop<HTMLImageElement>(".inv-in-hop-anh img").getAttribute("src"), "ảnh vừa chọn còn nguyên").toBe(h.anhNen);
@@ -271,7 +284,7 @@ describe("hộp 'Khoản chi' — lệnh ghi", () => {
     expect(h.goi, "415 không nạp lại danh sách").toBe(goiTruoc);
     h.ghi.mockResolvedValueOnce({ row: dto(r, { paid: true, hasPaidProof: true }) });
     await bam(nutTrongHop("Lưu")!);
-    expect(h.ghi.mock.calls[1][3]).toEqual({ baseVersion: 1, paid: true, paidMethod: "chuyen-khoan", paidProof: h.anhNen });
+    expect(h.ghi.mock.calls[1][3]).toEqual({ baseVersion: 1, paid: true, paidProof: h.anhNen });
   });
 
   it("'Xác nhận số tiền hiện tại' (số tiền đổi sau khi chi) gửi paid:true", async () => {
@@ -286,7 +299,7 @@ describe("hộp 'Khoản chi' — lệnh ghi", () => {
   });
 
   it("200 → vá cache bằng dòng trả về (không nạp lại); dòng vừa sửa ĐỨNG YÊN dù không còn khớp bộ lọc — tới khi đổi bộ lọc", async () => {
-    const a = hang({ name: "A" }), b = hang({ name: "B" });
+    const a = hang({ name: "A", ...DA_DUYET_TT() }), b = hang({ name: "B" });
     await mo([a, b]);
     go(chon("Lọc theo thanh toán"), "unpaid");
     expect(tenDong()).toEqual(["A", "B"]);
@@ -302,13 +315,13 @@ describe("hộp 'Khoản chi' — lệnh ghi", () => {
     expect(cache.data.find((x) => x.key === a.key)!.paid).toBe(true);
     expect(cache.data.find((x) => x.key === a.key)!.version).toBe(1);
     expect(tenDong(), "A đã chi nhưng vẫn nằm yên dưới bộ lọc 'Chưa thanh toán'").toEqual(["A", "B"]);
-    go(chon("Lọc theo ngày hóa đơn"), "chua");
+    go(chon("Lọc theo lệnh chi"), "chua-gui");
     expect(tenDong(), "đổi bộ lọc → A rời danh sách").toEqual(["B"]);
   });
 
   it("XEM THỬ quyền: lệnh ghi trả 'thành công giả' → KHÔNG vá cache, dòng giữ nguyên", async () => {
     h.xemThu = true;
-    const r = hang();
+    const r = hang(DA_DUYET_TT());
     await mo([r]);
     await moHop();
     await bam(trongHop('input[name="paid"]'));
@@ -326,10 +339,10 @@ describe("hộp 'Khoản chi' — xung đột, lỗi, quyền", () => {
   it("409 'khoan-chi-da-doi' → báo + nạp lại; phần đang nhập GIỮ, ô chưa đụng lấy giá trị mới, lần Lưu sau dùng version mới", async () => {
     let ban = 2;
     const goc = hang({ quoteId: 60, rid: "x1", version: 2 });
-    await mo(() => ({ data: [ban === 2 ? goc : { ...goc, version: 3, invoiceDate: "2026-10-02" }], meta: { quotes: 1, truncated: false } }));
+    await mo(() => ({ data: [ban === 2 ? goc : { ...goc, version: 3, paymentParts: [lanChi({ date: "2026-10-02" })] }], meta: { quotes: 1, truncated: false } }));
     await moHop();
     go(trongHop('textarea[name="accountingNote"]'), "Ghi chú của tôi");
-    ban = 3;   // kế toán khác vừa ghi Ngày HĐ
+    ban = 3;   // kế toán khác vừa thêm một lần chi
     h.ghi.mockRejectedValueOnce(new ApiError("Kế toán khác vừa sửa khoản này", 409, { error: "Kế toán khác vừa sửa khoản này", code: "khoan-chi-da-doi" }));
     const goiTruoc = h.goi;
     await bam(nutTrongHop("Lưu")!);
@@ -338,8 +351,8 @@ describe("hộp 'Khoản chi' — xung đột, lỗi, quyền", () => {
     expect(h.goi, "đã nạp lại danh sách").toBeGreaterThan(goiTruoc);
     expect(hopThoai(), "hộp vẫn mở").not.toBeNull();
     expect(trongHop<HTMLTextAreaElement>('textarea[name="accountingNote"]').value).toBe("Ghi chú của tôi");
-    expect(trongHop<HTMLInputElement>('input[name="invoiceDate"]').value, "ô chưa đụng lấy giá trị người kia vừa ghi").toBe("2026-10-02");
-    h.ghi.mockResolvedValueOnce({ row: dto({ ...goc, version: 3 }, { accountingNote: "Ghi chú của tôi", invoiceDate: "2026-10-02" }) });
+    expect(trongHop<HTMLInputElement>('input[name="lanNgay-l1"]').value, "ô chưa đụng lấy giá trị người kia vừa ghi").toBe("2026-10-02");
+    h.ghi.mockResolvedValueOnce({ row: dto({ ...goc, version: 3 }, { accountingNote: "Ghi chú của tôi" }) });
     await bam(nutTrongHop("Lưu")!);
     expect(h.ghi.mock.calls[1]).toEqual([60, "sheet", "x1", { baseVersion: 3, accountingNote: "Ghi chú của tôi" }]);
   });
@@ -385,7 +398,7 @@ describe("hộp 'Khoản chi' — xung đột, lỗi, quyền", () => {
   });
 
   it("409 'hang-chua-duyet' cũng nạp lại", async () => {
-    await mo([hang()]);
+    await mo([hang(DA_DUYET_TT())]);
     await moHop();
     await bam(trongHop('input[name="paid"]'));
     h.ghi.mockRejectedValueOnce(new ApiError("Dòng này chưa được duyệt — chưa đánh dấu đã chi được.", 409, { error: "x", code: "hang-chua-duyet" }));
@@ -396,22 +409,23 @@ describe("hộp 'Khoản chi' — xung đột, lỗi, quyền", () => {
     expect(h.goi).toBeGreaterThan(goiTruoc);
   });
 
-  it("thiếu invoice:input:pay → ô 'Đã chi' KHOÁ kèm gợi ý xin quyền; ngày + ghi chú vẫn sửa được", async () => {
-    await mo([hang({ paid: true, paidAt: "2026-10-03T03:00:00.000Z", hasPaidProof: true })], { ...ME_XEM, permissions: ["invoice:page", "invoice:edit"] });
+  it("thiếu invoice:input:pay → ô 'Đã chi' + các lần chi KHOÁ kèm gợi ý xin quyền; ghi chú vẫn sửa được", async () => {
+    await mo([hang({ paid: true, paidAt: "2026-10-03T03:00:00.000Z", hasPaidProof: true, ...DA_DUYET_TT() })], { ...ME_XEM, permissions: ["invoice:page", "invoice:edit"] });
     await moHop();
     expect(trongHop<HTMLInputElement>('input[name="paid"]').disabled).toBe(true);
     expect(hopThoai()!.textContent).toContain("nhờ quản trị cấp quyền Hóa đơn đầu vào: tích ĐÃ CHI + ảnh chứng từ");
     expect(nutTrongHop("Xem ảnh"), "ảnh ủy nhiệm chi là dữ liệu cá nhân — chỉ người có quyền tích xem").toBeUndefined();
     expect(trongHop<HTMLTextAreaElement>('textarea[name="accountingNote"]').disabled).toBe(false);
-    expect(trongHop<HTMLInputElement>('input[name="invoiceDate"]').disabled).toBe(false);
+    expect(trongHop<HTMLInputElement>('input[name="lanTien-l1"]').disabled).toBe(true);
+    expect(nutTrongHop("Thanh toán 1.000"), "không có nút trả tiền").toBeUndefined();
   });
 
-  it("thiếu invoice:edit → ngày + ghi chú KHOÁ kèm lý do", async () => {
-    await mo([hang()], { ...ME_XEM, permissions: ["invoice:page", "invoice:input:pay"] });
+  it("thiếu invoice:edit → ghi chú KHOÁ kèm lý do; lần chi vẫn nhập được", async () => {
+    await mo([hang(DA_DUYET_TT())], { ...ME_XEM, permissions: ["invoice:page", "invoice:input:pay"] });
     await moHop();
     expect(trongHop<HTMLTextAreaElement>('textarea[name="accountingNote"]').disabled).toBe(true);
-    expect(trongHop<HTMLInputElement>('input[name="invoiceDate"]').disabled).toBe(true);
-    expect(hopThoai()!.textContent).toContain("Bạn chưa có quyền sửa Ngày hóa đơn / Ghi chú kế toán");
+    expect(trongHop<HTMLInputElement>('input[name="lanTien-l1"]').disabled).toBe(false);
+    expect(hopThoai()!.textContent).toContain("Bạn chưa có quyền sửa Ghi chú kế toán");
     expect(trongHop<HTMLInputElement>('input[name="paid"]').disabled).toBe(false);
   });
 
@@ -466,7 +480,7 @@ describe("hộp 'Khoản chi' — xung đột, lỗi, quyền", () => {
 
 describe("hộp 'Khoản chi' — bàn phím, điều hướng, tải lại trang", () => {
   it("bấm ô Kế toán hay bấm TRONG hộp không đổi location.hash — kể cả admin (người mở được báo giá)", async () => {
-    await mo([hang({ quoteId: 77 })], ME_ADMIN);
+    await mo([hang({ quoteId: 77, ...DA_DUYET_TT() })], ME_ADMIN);
     expect(dongBang()[0].className).toContain("qrow");
     await bam(nutKeToan(0)!.querySelector("span") as HTMLElement);
     expect(location.hash).toBe("");
@@ -558,20 +572,36 @@ describe("lọc / tìm / thẻ số", () => {
     await mo(ds);
     go(khung.querySelector('input[aria-label="Tìm hóa đơn đầu vào"]') as HTMLInputElement, "05/10/2026");
     expect(tenDong()).toEqual(["B"]);
+    const tra = hang({ name: "D", paymentParts: [lanChi({ date: "2026-10-28", chiLuc: "2026-10-28T03:00:00.000Z", note: "Cọc sân khấu" })] });
+    expect(locHang([...ds, tra], { ...BO_LOC_RONG, q: "28/10/2026" }).map((r) => r.name), "ngày thanh toán").toEqual(["D"]);
+    expect(locHang([...ds, tra], { ...BO_LOC_RONG, q: "coc san khau" }).map((r) => r.name), "ghi chú của lần chi").toEqual(["D"]);
   });
 
-  it("bộ lọc 'Ngày HĐ: Đã có / Chưa có'", async () => {
-    const ds = [hang({ name: "A", invoiceDate: "2026-10-05" }), hang({ name: "B" })];
-    expect(locHang(ds, { ...BO_LOC_RONG, ngayHd: "co" }).map((r) => r.name)).toEqual(["A"]);
-    expect(locHang(ds, { ...BO_LOC_RONG, ngayHd: "chua" }).map((r) => r.name)).toEqual(["B"]);
+  it("bộ lọc 'Lệnh chi' theo việc đang chờ: chưa gửi / chờ duyệt / không duyệt / đã duyệt / chi một phần / xong", async () => {
+    const ds = [
+      hang({ name: "A", ...DA_DUYET_TT() }), hang({ name: "B" }),
+      hang({ name: "C", paymentParts: [lanChi({ duyetLuc: null, duyetBoi: null })] }),
+      hang({ name: "D", paymentParts: [lanChi({ duyetLuc: null, duyetBoi: null, tuChoiLuc: "2026-10-02T03:00:00.000Z", tuChoiBoi: "Người duyệt", tuChoiLyDo: "Thiếu hoá đơn" })] }),
+      hang({ name: "E", paymentParts: [lanChi({ amount: 300, chiLuc: "2026-10-03T03:00:00.000Z" })] }),
+      hang({ name: "F", paid: true, paymentParts: [lanChi({ chiLuc: "2026-10-03T03:00:00.000Z" })] }),
+    ];
+    const loc = (lenh: string) => locHang(ds, { ...BO_LOC_RONG, lenh }).map((r) => r.name);
+    expect(["da-duyet", "chua-gui", "cho-duyet", "tu-choi", "dang-chi", "xong"].map(loc)).toEqual([["A"], ["B"], ["C"], ["D"], ["E"], ["F"]]);
     await mo(ds);
+    const oTt = (i: number) => dongBang()[i].querySelector("td.inv-in-dtt")!.textContent!;
+    expect(oTt(0)).toContain("Đã duyệt");
+    expect(oTt(1)).toBe("Chưa gửi lệnh");
+    expect(oTt(2)).toContain("Chờ duyệt");
+    expect(oTt(3)).toContain("Thiếu hoá đơn");
+    expect(stat("Đã thanh toán"), "E mới chi 300/1.000: chỉ phần đã chi vào thẻ").toBe("1.300");
+    expect(stat("Chờ thanh toán · 1")).toBe("1.000");
     // Ở hàng lọc THỨ HAI: ô tìm (sàn 260px) + bốn ô chọn ở hàng một tràn 30px ở laptop 1280px, khung lọc cắt mất nửa
     // phải của ô thứ tư (đo headless 2026-10-06).
-    expect(chon("Lọc theo ngày hóa đơn").closest(".inv-filter-extra")).not.toBeNull();
+    expect(chon("Lọc theo lệnh chi").closest(".inv-filter-extra")).not.toBeNull();
     expect(khung.querySelectorAll(".inv-filter-main select")).toHaveLength(3);
     // Mọi ô lọc có `name` — Chrome DevTools báo "form field should have an id or name" (soát 2026-10-06).
     expect([...khung.querySelectorAll(".inv-filters input, .inv-filters select")].filter((e) => !e.getAttribute("name")), "ô lọc thiếu name").toHaveLength(0);
-    go(chon("Lọc theo ngày hóa đơn"), "co");
+    go(chon("Lọc theo lệnh chi"), "da-duyet");
     expect(tenDong()).toEqual(["A"]);
   });
 
@@ -627,7 +657,7 @@ describe("hộp 'Khoản chi' — không mất, không ghi đè im lặng, khôn
     await bam(oKeToan(0));
     expect(location.hash, "hụt nút một chút mà mất chỗ đang làm").toBe("");
     await bam(dongBang()[0].querySelectorAll("td")[2] as HTMLElement);
-    expect(location.hash).toBe("#/quotes/77");
+    expect(location.hash, "mở đúng sheet của khoản").toBe("#/quotes/77?sheet=101");
   });
 
   it("W9 + KT-UI-01: dòng BÁO GIÁ ĐÃ XOÁ không mời mở báo giá; ô Kế toán mở hộp CHỈ XEM — xem được ảnh, không Lưu", async () => {
@@ -657,7 +687,7 @@ describe("hộp 'Khoản chi' — không mất, không ghi đè im lặng, khôn
   });
 
   it("W5: đang nén ảnh thì nút Lưu KHOÁ — bấm lúc đó là ghi khoản thiếu đúng tấm ảnh vừa chọn", async () => {
-    const r = hang({ version: 3 });
+    const r = hang({ version: 3, ...DA_DUYET_TT() });
     await mo([r]);
     await moHop();
     await bam(trongHop('input[name="paid"]'));
@@ -674,21 +704,22 @@ describe("hộp 'Khoản chi' — không mất, không ghi đè im lặng, khôn
     expect(nutTrongHop("Lưu")!.disabled).toBe(false);
     h.ghi.mockResolvedValue({ row: dto(r, { paid: true, hasPaidProof: true }) });
     await bam(nutTrongHop("Lưu")!);
-    expect(h.ghi.mock.calls[0][3]).toEqual({ baseVersion: 3, paid: true, paidMethod: "chuyen-khoan", paidProof: h.anhNen });
+    expect(h.ghi.mock.calls[0][3]).toEqual({ baseVersion: 3, paid: true, paidProof: h.anhNen });
   });
 
-  it("W6: Ngày hóa đơn ngoài 2000–2100 (gõ thiếu số năm) → báo ngay + khoá Lưu; sửa đúng thì mở", async () => {
+  it("W6: Ngày thanh toán ngoài 2000–2100 (gõ thiếu số năm) → báo ngay + khoá Lưu; sửa đúng thì mở", async () => {
     await mo([hang()]);
     await moHop();
-    const o = trongHop<HTMLInputElement>('input[name="invoiceDate"]');
+    go(trongHop('input[name^="lanTien-"]'), "500");
+    const o = trongHop<HTMLInputElement>('input[name^="lanNgay-"]');
     go(o, "0026-10-05");
     expect(hopThoai()!.querySelector(".field-err")!.textContent).toContain("01/01/2000 – 31/12/2100");
-    expect(nutTrongHop("Lưu")!.disabled, "máy chủ 400 — đừng để người dùng bấm rồi mới biết").toBe(true);
+    expect(nutTrongHop("Lưu & gửi duyệt")!.disabled, "máy chủ 400 — đừng để người dùng bấm rồi mới biết").toBe(true);
     go(o, "2101-01-01");
-    expect(nutTrongHop("Lưu")!.disabled).toBe(true);
+    expect(nutTrongHop("Lưu & gửi duyệt")!.disabled).toBe(true);
     go(o, "2026-10-05");
     expect(hopThoai()!.querySelector(".field-err")).toBeNull();
-    expect(nutTrongHop("Lưu")!.disabled).toBe(false);
+    expect(nutTrongHop("Lưu & gửi duyệt")!.disabled).toBe(false);
   });
 
   it("DT-2: realtime nạp lại đổi ĐÚNG ô mình đang sửa → HỎI trước khi ghi đè (nêu người + giá trị mới); Huỷ → không gửi", async () => {
@@ -716,16 +747,16 @@ describe("hộp 'Khoản chi' — không mất, không ghi đè im lặng, khôn
     expect(h.ghi.mock.calls[0][3]).toEqual({ baseVersion: 1, accountingNote: "Của tôi" });
   });
 
-  it("DT-2: người khác đổi ô KHÁC (Ngày HĐ) trong lúc mình sửa ghi chú → không hỏi, ghi chú lưu thẳng, ngày của họ giữ nguyên", async () => {
+  it("DT-2: người khác đổi ô KHÁC (thêm lần chi) trong lúc mình sửa ghi chú → không hỏi, ghi chú lưu thẳng, lần chi của họ giữ nguyên", async () => {
     const r = hang({ version: 0 });
     await mo([r]);
     await moHop();
     go(trongHop('textarea[name="accountingNote"]'), "Ghi chú");
-    h.resp = { data: [{ ...r, version: 1, invoiceDate: "2026-10-01" }], meta: { quotes: 1, truncated: false } };
+    h.resp = { data: [{ ...r, version: 1, paymentParts: [lanChi({ date: "2026-10-01" })] }], meta: { quotes: 1, truncated: false } };
     await act(async () => { await qc.invalidateQueries({ queryKey: ["inputInvoices"] }); });
     await cho();
-    expect(trongHop<HTMLInputElement>('input[name="invoiceDate"]').value, "ô chưa đụng lấy giá trị mới").toBe("2026-10-01");
-    h.ghi.mockResolvedValue({ row: dto({ ...r, version: 1 }, { accountingNote: "Ghi chú", invoiceDate: "2026-10-01" }) });
+    expect(trongHop<HTMLInputElement>('input[name="lanNgay-l1"]').value, "ô chưa đụng lấy giá trị mới").toBe("2026-10-01");
+    h.ghi.mockResolvedValue({ row: dto({ ...r, version: 1 }, { accountingNote: "Ghi chú" }) });
     await bam(nutTrongHop("Lưu")!);
     expect(h.confirm).not.toHaveBeenCalled();
     expect(h.ghi.mock.calls[0][3]).toEqual({ baseVersion: 1, accountingNote: "Ghi chú" });

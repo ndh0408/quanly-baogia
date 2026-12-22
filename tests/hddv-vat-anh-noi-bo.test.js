@@ -18,6 +18,7 @@ import bcrypt from "bcryptjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import { prisma } from "../src/db.js";
 import { PERMISSIONS as P } from "../src/permissions.js";
 import { trangThaiVat, khoanXemTheoRid } from "../src/khoanChi.js";
@@ -99,7 +100,10 @@ describe.runIf(dbAvailable)("HĐ VAT của khoản chi + xem chứng từ từ b
   }));
   const hang = (rid, name, chungTu, over = {}) => ({ kind: "item", rid, name, quantity: 1, unitPrice: 100000, chungTu, approved: true, approvedAt: "2026-09-20T03:00:00.000Z", approvedBy: null, ...over });
   const khoan = (side, rid) => prisma.inputInvoiceEntry.findUnique({ where: { quoteId_side_rid: { quoteId: q.id, side, rid } } });
-  const ghi = async (side, rid, body, u = ketoan) => (await dn(u)).put(`/api/quotes/input-invoices/${q.id}/${side}/${rid}`).send(body);
+  const ghi = async (side, rid, body, u = ketoan) => {
+    if (body.paid) await duyetChiSan(q.id, side, rid);
+    return (await dn(u)).put(`/api/quotes/input-invoices/${q.id}/${side}/${rid}`).send(body);
+  };
   const ghiOk = async (side, rid, body) => {
     const e = await khoan(side, rid);
     const r = await ghi(side, rid, { baseVersion: e?.version ?? 0, ...body });

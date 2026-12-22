@@ -15,6 +15,7 @@
 // Mọi pg.Client đóng trong `finally` — bài đỏ giữa chừng cũng không để khoá treo cho bài sau.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 import { prisma } from "../src/db.js";
@@ -111,7 +112,12 @@ describe.runIf(dbAvailable)("Lưu báo giá và kế toán ghi khoản chi song 
     })),
   });
   const hangSheet = (q) => q.sheets.flatMap((s) => (Array.isArray(s.extraTables) ? s.extraTables : [])).flatMap((t) => t.items || []);
-  const tich = (agent, qid, side, rid, body) => agent.put(`/api/quotes/input-invoices/${qid}/${side}/${encodeURIComponent(rid)}`).send(body);
+  // Gửi thẳng, KHÔNG duyệt chi sẵn — cho bài mà bước duyệt sẵn (ghi vào khoản) sẽ tự đứng ở khoá đang thử.
+  const tichThang = (agent, qid, side, rid, body) => agent.put(`/api/quotes/input-invoices/${qid}/${side}/${encodeURIComponent(rid)}`).send(body);
+  const tich = async (agent, qid, side, rid, body) => {
+    if (body.paid) await duyetChiSan(qid, side, rid);
+    return tichThang(agent, qid, side, rid, body);
+  };
   const khoan = (qid, side, rid) => prisma.inputInvoiceEntry.findUnique({ where: { quoteId_side_rid: { quoteId: qid, side, rid } } });
 
   beforeAll(async () => {
@@ -214,7 +220,7 @@ describe.runIf(dbAvailable)("Lưu báo giá và kế toán ghi khoản chi song 
       await kia.query('SELECT id FROM "QuoteSheet" WHERE "quoteId" = $1 ORDER BY id FOR UPDATE', [id]);
       await kia.query('SELECT id FROM "Quote" WHERE id = $1 FOR UPDATE', [id]);
       await kia.query('UPDATE "QuoteSheet" SET "extraTables" = $2::jsonb WHERE "quoteId" = $1', [id, JSON.stringify([bang([hang("r2", "Thảm")])])]);
-      t = banNgay(tich(ketoan, id, "sheet", "r1", { baseVersion: 0, paid: true }));
+      t = banNgay(tichThang(ketoan, id, "sheet", "r1", { baseVersion: 0, paid: true }));
       t.then(() => { tXong = true; }, () => { tXong = true; });
       await choBiChan(kia, 1);
       expect(tXong, "kế toán phải CHỜ ở Quote FOR SHARE, không đọc hàng khi lần Lưu chưa xong").toBe(false);
@@ -292,7 +298,7 @@ describe.runIf(dbAvailable)("Lưu báo giá và kế toán ghi khoản chi song 
     let luuHn;
     try {
       await kia.query('SELECT id FROM "InputInvoiceEntry" WHERE id = $1 FOR UPDATE', [e0.id]);
-      ghiChu = banNgay(tich(ketoan, q0.id, "hn", "h1", { baseVersion: e0.version, paid: true, accountingNote: "Đã nhận HĐ" }));
+      ghiChu = banNgay(tichThang(ketoan, q0.id, "hn", "h1", { baseVersion: e0.version, paid: true, accountingNote: "Đã nhận HĐ" }));
       await choBiChan(kia, 1);
       luuHn = banNgay(hn.put(`/api/quotes/${q0.id}/hn`).send(thanHn("Khách sạn HN (sửa)")));
       await choBiChan(kia, 2);
@@ -311,7 +317,7 @@ describe.runIf(dbAvailable)("Lưu báo giá và kế toán ghi khoản chi song 
     // (b) Thả tự do: bắn cùng lúc vài lượt — thứ tự nào thì kết quả cũng phải như nhau.
     for (let i = 1; i <= 3; i++) {
       const [g, l] = await trongHan(Promise.all([
-        tich(ketoan, q0.id, "hn", "h1", { baseVersion: e.version, paid: true, accountingNote: `Lượt ${i}` }),
+        tichThang(ketoan, q0.id, "hn", "h1", { baseVersion: e.version, paid: true, accountingNote: `Lượt ${i}` }),
         hn.put(`/api/quotes/${q0.id}/hn`).send(thanHn(`Khách sạn HN v${i}`)),
       ]), 15_000, `treo ở lượt ${i} — nghi deadlock`);
       expect([g.status, l.status], `${JSON.stringify(g.body)} | ${JSON.stringify(l.body)}`).toEqual([200, 200]);

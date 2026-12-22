@@ -17,6 +17,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import bcrypt from "bcryptjs";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import { prisma } from "../src/db.js";
 import { PERMISSIONS as P } from "../src/permissions.js";
 
@@ -156,6 +157,7 @@ describe.runIf(dbAvailable)("Bảng Hà Nội — gửi / duyệt / trả / bỏ
     expect(dong.map((d) => d.name)).toEqual(["A"]);
     expect(dong[0]).toMatchObject({ trangThaiHang: "binh-thuong", amount: 1000, approvedByName: `${TAG} soan`, coTheGhi: true });
     // Kế toán tích ĐÃ CHI được ngay trên hàng đã duyệt theo hàng.
+    await duyetChiSan(quoteId, "hn", a.rid);
     const chi = await kt.put(`/api/quotes/input-invoices/${quoteId}/hn/${encodeURIComponent(a.rid)}`).send({ baseVersion: 0, paid: true });
     expect(chi.status, JSON.stringify(chi.body).slice(0, 300)).toBe(200);
     // Hàng chưa duyệt thì chưa là khoản chi.

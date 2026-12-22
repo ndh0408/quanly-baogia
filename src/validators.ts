@@ -5,6 +5,7 @@ import { viZodErrorMap } from "./zodErrorMap.js";
 import { MAU_GHI_CHU, GHI_CHU_TOI_DA } from "./quoteListNote.js";
 import { COT_SAP_XEP, TRANG_THAI_BAO_GIA, docCsv } from "./quoteListFilter.js";
 import { laNgayLich } from "./vnTime.js";
+import { TRAN_LAN_CHI } from "./khoanChi.js";
 
 // Global Vietnamese fallback for any rule without its own message. Runs here (module
 // body, after imports) so config.js env parsing above keeps its operator-facing text,
@@ -479,6 +480,14 @@ export const GHI_CHU_KE_TOAN_TOI_DA = 1000;
 // nhầm). Ảnh: chuỗi data-URL = đính ảnh mới (ảnh cũ RÚT vào lịch sử, không xoá); `null` = gỡ ảnh hiện tại. Chuỗi
 // RỖNG không phải cách gỡ ảnh (lỗi đã gặp: client cũ gửi "" → 400) — một ý nghĩa, một cách viết. Ngày HĐ / ghi chú:
 // `null` hoặc "" = xoá. Trim trước max để khoảng trắng hai đầu không làm từ chối oan.
+const LanChiSchema = z.object({
+  id: z.string().min(1).max(64).optional(),
+  date: z.union([z.literal(""), z.string().refine(laNgayLich, "Ngày chi phải là ngày có thật, dạng YYYY-MM-DD")]).nullable().optional(),
+  amount: z.number("Số tiền của lần chi phải là số").int("Số tiền của lần chi phải là số nguyên (đồng)").positive("Số tiền của lần chi phải lớn hơn 0").max(1e12, "Số tiền của lần chi quá lớn"),
+  method: z.enum(["chuyen-khoan", "tien-mat"], "Hình thức thanh toán chỉ nhận 'chuyen-khoan' hoặc 'tien-mat'"),
+  note: z.string().trim().max(300, "Ghi chú của lần chi tối đa 300 ký tự").nullable().optional(),
+  chi: z.boolean("'Đã chi' của lần chi phải là true hoặc false").optional(),
+}).strict();
 export const KhoanChiSchema = z
   .object({
     baseVersion: z.number("Thiếu mốc phiên bản của khoản (baseVersion)").int().min(0),
@@ -494,14 +503,30 @@ export const KhoanChiSchema = z
       .union([z.literal(""), z.string().refine(laNgayLich, "Ngày hóa đơn phải là ngày có thật, dạng YYYY-MM-DD")])
       .nullable()
       .optional(),
+    // CÁC LẦN CHI — gửi CẢ danh sách sau khi sửa (baseVersion lo hai người cùng sửa). `id` có = lần đang có (giữ dấu duyệt / người
+    // ghi); vắng = lần mới, máy chủ cấp mã. Dấu duyệt KHÔNG nhận từ client (.strict → 400) — xem gopLanChi ở src/khoanChi.ts.
+    paymentParts: z.array(LanChiSchema).max(TRAN_LAN_CHI, `Tối đa ${TRAN_LAN_CHI} lần chi cho một khoản`).optional(),
     accountingNote: z.string("Ghi chú kế toán phải là chữ").trim().max(GHI_CHU_KE_TOAN_TOI_DA, `Ghi chú kế toán tối đa ${GHI_CHU_KE_TOAN_TOI_DA} ký tự`).nullable().optional(),
   })
   .refine(
-    (b) => b.paid !== undefined || b.paidMethod !== undefined || b.paidProof !== undefined || b.vatProof !== undefined || b.invoiceDate !== undefined || b.accountingNote !== undefined,
-    "Không có gì để đổi: cần gửi 'đã chi', hình thức thanh toán, ảnh chứng từ, hóa đơn VAT, ngày hóa đơn hoặc ghi chú kế toán",
+    (b) => b.paid !== undefined || b.paidMethod !== undefined || b.paidProof !== undefined || b.vatProof !== undefined || b.invoiceDate !== undefined || b.accountingNote !== undefined || b.paymentParts !== undefined,
+    "Không có gì để đổi: cần gửi 'đã chi', hình thức thanh toán, ảnh chứng từ, hóa đơn VAT, các lần chi hoặc ghi chú kế toán",
   )
   .refine((b) => !(b.paid === false && typeof b.paidProof === "string"), "Bỏ đánh dấu đã chi thì không đính ảnh chứng từ được")
   .refine((b) => !(b.paid === false && b.paidMethod !== undefined), "Bỏ đánh dấu đã chi thì không chọn hình thức thanh toán được");
+
+// DUYỆT CHI — `PUT /api/quotes/input-invoices/duyet-chi`. `amount` = số tiền người duyệt ĐANG NHÌN THẤY: hàng vừa đổi tiền thì
+// khoản đó bị từ chối, không ai duyệt nhầm một con số mình chưa thấy.
+export const DuyetChiSchema = z.object({
+  quyet: z.enum(["duyet", "tu-choi", "bo-duyet"], "Quyết định chỉ nhận 'duyet', 'tu-choi' hoặc 'bo-duyet'"),
+  lyDo: z.string().trim().max(300, "Lý do tối đa 300 ký tự").nullable().optional(),
+  // Mỗi phần tử là MỘT LẦN CHI. `amount` = số tiền người duyệt đang nhìn: kế toán vừa sửa thì máy chủ từ chối, không duyệt nhầm số.
+  khoan: z.array(KhoanChiParams.extend({
+    baseVersion: z.number().int().min(0),
+    lanId: z.string().min(1).max(64),
+    amount: z.number(),
+  })).min(1, "Chưa chọn lệnh chi nào").max(200, "Tối đa 200 lệnh mỗi lần duyệt"),
+}).strict();
 
 const sheetSchema = z.object({
   // id của sheet ĐANG CÓ trong DB (client gửi lại khi sửa). Lưu = xoá-tạo-lại sheet nên server dùng

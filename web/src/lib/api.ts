@@ -139,6 +139,18 @@ export type AnhChungTuMeta = {
   /** image/… hoặc application/pdf. */
   mime?: string | null;
 };
+/** MỘT LẦN CHI (máy chủ src/khoanChi.ts LanChi): kế toán nhập số tiền → người duyệt đồng ý / không → kế toán bấm Thanh toán. */
+export type LanChi = {
+  id: string; date: string | null; amount: number; method: HinhThucChi; note: string | null;
+  byId: number | null; byName: string | null; at: string | null;
+  duyetLuc: string | null; duyetBoi: string | null;
+  tuChoiLuc: string | null; tuChoiBoi: string | null; tuChoiLyDo: string | null;
+  chiLuc: string | null; chiBoi: string | null;
+};
+/** Phần kế toán gửi cho một lần chi — `id` vắng = lần mới. Dấu duyệt do máy chủ giữ, gửi lên là 400. */
+export type LanChiGui = { id?: string; date?: string | null; amount: number; method: HinhThucChi; note?: string | null; chi?: boolean };
+export type LenhDuyet = { quoteId: number; side: PhiaKhoanChi; rid: string; baseVersion: number; lanId: string; amount: number };
+export type QuyetDinhChi = "duyet" | "tu-choi" | "bo-duyet";
 /** Phần kế toán của một dòng — cùng hình dạng ở GET /input-invoices và phản hồi PUT khoản chi. */
 export type KhoanChiDto = {
   key: string; quoteId: number; side: PhiaKhoanChi; rid: string;
@@ -153,7 +165,9 @@ export type KhoanChiDto = {
   paidAmount: number | null;
   /** Đã chi mà số tiền hiện tại khác số lúc tích. */
   tienDoi: boolean;
-  invoiceDate: string | null;          // 'YYYY-MM-DD' — ngày thuần, không múi giờ
+  /** Các lần chi + tổng ĐÃ chi (vắng: máy chủ cũ). Rỗng mà `paid` = khoản chi từ trước khi có lệnh chi. */
+  paymentParts?: LanChi[]; daChiLan?: number;
+  invoiceDate: string | null;          // 'YYYY-MM-DD' — ngày thuần, không múi giờ (chỉ còn đọc: ngày hóa đơn đã ghi trước 2026-12-22)
   accountingNote: string | null;
   keToanCapNhatLuc: string | null; keToanCapNhatBoi: string | null;
   nguon: "bang" | "json-cu" | "khong";
@@ -182,6 +196,7 @@ export type InputInvoiceRow = Omit<KhoanChiDto, "key" | "rid" | "quoteId" | "sid
   key: string;
   quoteId: number; quoteCode: string; title: string; status: string;
   projectYear?: number | null;   // năm dự án (năm chốt, chưa chốt thì năm ngày báo giá) — bộ chọn năm
+  vatPercent?: number;           // % VAT của báo giá — tính "thành tiền có thuế" và tổng phải trả
   customerCode: string | null; customerName: string | null; companyName: string | null; createdByName: string | null;
   sheetId: number | null; sheetName: string | null; sheetCode: string | null;   // null ở hàng Hà Nội (bảng HN thuộc cả báo giá)
   side: PhiaKhoanChi;
@@ -205,7 +220,8 @@ export type ThanKhoanChi = {
   paidProof?: string | null;
   /** Hóa đơn VAT: data-URL ảnh / PDF mới; `null` = gỡ (rút vào lịch sử). */
   vatProof?: string | null;
-  invoiceDate?: string | null;
+  /** CẢ danh sách lần chi sau khi sửa. */
+  paymentParts?: LanChiGui[];
   accountingNote?: string | null;
 };
 
@@ -688,6 +704,9 @@ export const api = {
   // Định vị bằng (báo giá, phía, rid) — rid do client giữ nguyên văn nên phải encodeURIComponent.
   ghiKhoanChi: (quoteId: number, side: PhiaKhoanChi, rid: string, body: ThanKhoanChi) =>
     req<{ row: KhoanChiDto }>(`/quotes/input-invoices/${quoteId}/${side}/${encodeURIComponent(rid)}`, { method: "PUT", body: JSON.stringify(body) }),
+  // Người duyệt thanh toán (invoice:input:approve) đồng ý / không / rút lại, nhiều lệnh một lượt; lệnh hỏng trả ở `loi`.
+  duyetChi: (body: { quyet: QuyetDinhChi; lyDo?: string | null; khoan: LenhDuyet[] }) =>
+    req<{ ok: KhoanChiDto[]; loi: { key: string; lanId: string; message: string }[] }>("/quotes/input-invoices/duyet-chi", { method: "PUT", body: JSON.stringify(body) }),
   // Ảnh ủy nhiệm chi / hóa đơn VAT theo yêu cầu (invoice:input:pay). `proofId` mở một tệp cũ đã rút vào lịch sử; vắng thì
   // bản HIỆN TẠI của `loai`.
   anhKhoanChi: (quoteId: number, side: PhiaKhoanChi, rid: string, proofId?: number, loai: "chi" | "vat" = "chi") =>

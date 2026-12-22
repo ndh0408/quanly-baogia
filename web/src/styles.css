@@ -2096,6 +2096,10 @@ button.qn-text:hover {
   margin: 8px 0 16px;
 }
 .stat-card {
+  /* Nhãn dài xuống hai dòng thì mọi thẻ cùng hàng vẫn thẳng số: số bám đáy (thẻ bấm được là <button>, vốn tự căn giữa dọc). */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   flex: 1;
   min-width: 160px;
   padding: 12px 16px;
@@ -2590,9 +2594,9 @@ button.qn-text:hover {
 }
 
 /* Hóa đơn ĐẦU VÀO — các hàng bảng nội bộ đã duyệt + cột "Kế toán" (dùng chung bộ lọc .inv-* ở trên).
-   BỐ CỤC 10 CỘT vừa khung nội dung 972px ở 1280×720 (lab scratchpad wf-vua-laptop-hoa-don-vao: bản 13 cột cần 1567px, biến
-   thể C2 cần 939px): loại bảng vào dòng phụ của Hạng mục, Lưu kho vào dòng phụ của Chứng từ, ngày + người duyệt chung cột
-   "Duyệt", cột "Thanh toán" thành cột "Kế toán" DÍNH PHẢI. KHÔNG gắn .inv-table (kéo theo 5 cột khoá 772px). */
+   13 CỘT (2026-12-22 thêm Tên chương trình · Có thuế · Duyệt TT): loại bảng vào dòng phụ của Hạng mục, Lưu kho vào dòng phụ
+   của Chứng từ. Laptop cuộn ngang trong .list-wrap; cột "Kế toán" DÍNH PHẢI nên việc phải làm luôn thấy.
+   KHÔNG gắn .inv-table (kéo theo 5 cột khoá 772px). */
 .list-wrap > .list-table.inv-in-table {
   /* public/style.css (≤920px) biến .list-table thành khối cuộn nowrap — .list-wrap đã cuộn ngang rồi (biến thể C4w).
      overflow:hidden (bo góc) của .list-table phá position: sticky của cột Kế toán → visible; bo góc dời xuống ô góc. */
@@ -2637,6 +2641,37 @@ button.qn-text:hover {
 .inv-in-goi-y {
   margin: -6px 0 10px;
   font-size: 13px;
+}
+/* Tên chương trình: hai dòng, đủ chữ ở title. */
+.inv-in-ten {
+  min-width: 130px;
+  max-width: 200px;
+}
+.inv-in-ten > div {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.inv-in-dtt {
+  width: 122px;
+  min-width: 122px;
+}
+.inv-in-dtt .status {
+  white-space: nowrap;
+}
+.inv-in-tu-choi {
+  color: var(--danger);
+  max-width: 170px;
+}
+/* Lệnh vừa được duyệt: việc kế toán phải làm — nổi hơn mọi chữ khác trong ô. */
+.inv-in-kt-tra {
+  margin-top: 3px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-weight: 600;
 }
 /* Dòng phụ của Hạng mục: huy hiệu loại bảng + "tên bảng (khác tên mặc định) · chi tiết" — xuống dòng theo CỤM, huy hiệu
    không làm đứt nửa cụm chữ. */
@@ -2686,9 +2721,6 @@ button.qn-text:hover {
     font-size: 11.5px;
     gap: 5px;
   }
-  .inv-in-table td.num .inv-in-sub {
-    white-space: normal;
-  }
 }
 @media (min-width: 821px) and (max-width: 1365px) {
   .inv-in-table .inv-in-kh {
@@ -2722,6 +2754,35 @@ button.qn-text:hover {
 }
 [data-theme="dark"] .inv-in-table .inv-in-kt {
   box-shadow: -6px 0 6px -4px rgba(0, 0, 0, 0.6);
+}
+/* Đủ rộng thì cột "Duyệt TT" dính theo: kế toán nhìn lệnh đã duyệt chưa ngay cạnh ô phải bấm. Bóng đổ chuyển sang nó. */
+@media (min-width: 1100px) {
+  .inv-in-table .inv-in-dtt {
+    position: sticky;
+    right: 164px;
+    z-index: 2;
+    background: var(--surface);
+    box-shadow: -6px 0 6px -4px rgba(20, 30, 50, 0.18);
+  }
+  .inv-in-table thead th.inv-in-dtt {
+    z-index: 3;
+    background: var(--surface-2);
+  }
+  .inv-in-table tbody tr:hover > td.inv-in-dtt {
+    background: var(--surface-hover);
+  }
+  [data-theme="dark"] .inv-in-table .inv-in-dtt {
+    box-shadow: -6px 0 6px -4px rgba(0, 0, 0, 0.6);
+  }
+  .inv-in-table .inv-in-dtt + .inv-in-kt,
+  [data-theme="dark"] .inv-in-table .inv-in-dtt + .inv-in-kt {
+    box-shadow: none;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1599px) {
+  .inv-in-table .inv-in-dtt {
+    right: 150px;
+  }
 }
 @media (min-width: 821px) and (max-width: 1599px) {
   .inv-in-table .inv-in-kt {
@@ -2800,9 +2861,249 @@ button.qn-text:hover {
   color: var(--text-soft);
 }
 /* Hộp "Khoản chi" (components/HopKhoanChi.tsx) — khung .modal-sm sẵn có; ≤640px mở TOÀN MÀN (bàn phím ảo + ảnh chứng từ). */
+.modal.inv-in-hop {
+  width: min(620px, 100%);
+}
 .inv-in-hop .modal-body {
   display: grid;
-  gap: 12px;
+  gap: 14px;
+}
+/* CÁC LẦN CHI (components/CacLanChi.tsx): mỗi lần một thẻ, ô nhập xếp hai cột, hẹp thì một cột. */
+.lan-chi {
+  display: grid;
+  gap: 8px;
+}
+.lan-chi-dau {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.lan-chi-ds {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lan-chi-the {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.lan-chi-moi {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+.lan-chi-xoa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+}
+.lan-chi-o {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+.inv-in-hop .lan-chi-o label {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.inv-in-hop .lan-chi-o input,
+.inv-in-hop .lan-chi-o select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.lan-chi-tien input {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lan-chi-note {
+  grid-column: 1 / -1;
+}
+.lan-chi-lydo {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+.lan-chi-them {
+  justify-self: start;
+}
+/* Thanh "đã chi trên tổng" (components/TienDoChi.tsx). */
+.tien-do {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+}
+.tien-do-chi {
+  background: var(--success);
+}
+.tien-do-xet {
+  background: var(--gold);
+}
+/* TRANG DUYỆT CHI (pages/DuyetChi.tsx): mỗi lệnh một thẻ — ô chọn · thông tin · tiền · việc phải làm. Hẹp thì xếp dọc. */
+.dc-ds {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dc-the {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px 132px;
+  gap: 8px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.dc-co-tich {
+  grid-template-columns: 20px minmax(0, 1fr) 250px 132px;
+}
+.dc-chon {
+  border-color: var(--gold-d);
+}
+.dc-tich input,
+.dc-tat-ca input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.dc-tin {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.dc-tin h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.dc-ma,
+.dc-phu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+.dc-note {
+  margin: 0;
+}
+.dc-them summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.dc-them dl {
+  margin-top: 8px;
+}
+.dc-khac {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dc-tien {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  font-size: 13px;
+}
+.dc-so {
+  font-size: 22px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.dc-viec {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: stretch;
+}
+.dc-viec .btn {
+  justify-content: center;
+}
+.dc-viec .status {
+  justify-self: start;
+}
+.dc-loc {
+  margin-bottom: 12px;
+}
+.dc-tat-ca {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+.dc-thanh {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.dc-thanh > span {
+  margin-right: auto;
+}
+@media (max-width: 1100px) {
+  .dc-the {
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+  .dc-co-tich {
+    grid-template-columns: 20px minmax(0, 1fr) 220px;
+  }
+  .dc-viec {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+@media (max-width: 640.98px) {
+  .lan-chi-o {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lan-chi-tien {
+    grid-column: 1 / -1;
+  }
+  .dc-the {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  .dc-co-tich {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .dc-co-tich > .dc-tien,
+  .dc-co-tich > .dc-viec {
+    grid-column: 1 / -1;
+  }
+  .dc-viec .btn {
+    flex: 1;
+    min-height: 44px;
+  }
 }
 /* Chia sheet thành hóa đơn (pages/Invoices.tsx + components/HopChiaHoaDon.tsx). */
 .inv-chia-nut {

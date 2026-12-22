@@ -12,6 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import bcrypt from "bcryptjs";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import { prisma } from "../src/db.js";
 import { PERMISSIONS as P } from "../src/permissions.js";
 import { daChiTheoRid } from "../src/khoanChi.js";
@@ -63,6 +64,7 @@ describe.runIf(dbAvailable)("GET /api/quotes/:id/khoan-chi — đã chi từng h
   const hang = (rid, name, over = {}) => ({ kind: "item", rid, name, quantity: 1, unitPrice: 100000, approved: true, approvedAt: "2026-09-20T03:00:00.000Z", approvedBy: null, ...over });
   const ghi = async (side, rid, body) => {
     const kt = await dn(ketoan);
+    if (body.paid) await duyetChiSan(q.id, side, rid);
     const r = await kt.put(`/api/quotes/input-invoices/${q.id}/${side}/${rid}`).send(body);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     return r;

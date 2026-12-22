@@ -22,7 +22,7 @@ import { emit as emitWebhook } from "../webhooks.js";
 import { codeLabel } from "../quoteCode.js";
 import { INVOICE_SHARED_FIELDS, daChiaHoaDon, khoaHoaDon } from "../invoiceSplit.js";
 import { apDungChiaTrongTx, kiemQuyenChiaHoaDon, kiemThanChia, type GanSheet, type KetQuaChia } from "./invoiceSplitService.js";
-import { can, canScoped, canOnQuote, biLuocView, quoteScopeWhereOrThrow, quoteScopesFor, laAccountPhu, locPhamVi, tenPhamVi, resolveUserPermissions, QUOTE_SCOPES, PERMISSIONS as P } from "../permissions.js";
+import { can, canScoped, canOnQuote, docDuocBaoGia, biLuocView, quoteScopeWhereOrThrow, quoteScopesFor, laAccountPhu, locPhamVi, tenPhamVi, resolveUserPermissions, QUOTE_SCOPES, PERMISSIONS as P } from "../permissions.js";
 import {
   canEdit,
   daXuatHoaDon,
@@ -1345,7 +1345,8 @@ function chonBaoGiaDauVao<T extends Prisma.QuoteSelect>(s: T): T { return s; }
  * Quản lý dự án / Hoá đơn, DB-12) — không cắt thầm.
  */
 export async function listInputInvoices(req: Request) {
-  if (!can(req.session, P.INVOICE_PAGE)) throw httpError(403, "Bạn không có quyền xem trang Hóa đơn đầu vào");
+  // Người duyệt chi (invoice:input:approve) đọc CÙNG danh sách ở trang "Duyệt chi" — không cần trang của kế toán.
+  if (!can(req.session, P.INVOICE_PAGE) && !can(req.session, P.INVOICE_INPUT_APPROVE)) throw httpError(403, "Bạn không có quyền xem trang Hóa đơn đầu vào");
   // Báo giá xoá mềm bị loại (`deletedAt`) khỏi câu chính; HN chỉ tính khi đã duyệt. Không lọc theo `status`: người
   // duyệt hàng chi phí có thể làm việc đó từ lúc báo giá còn nháp, và trạng thái báo giá đi kèm từng dòng để kế toán
   // tự lọc. Báo giá CÓ dữ liệu kế toán (khoản, hoặc cờ "đã trả" JSON cũ) cũng được nhặt dù không còn hàng đã duyệt —
@@ -1379,6 +1380,7 @@ export async function listInputInvoices(req: Request) {
   const chonBaoGia = chonBaoGiaDauVao({
     id: true, companyId: true, status: true, projectCode: true, projectVersion: true, quoteNumber: true, title: true, shortTitle: true,
     quoteDate: true, convertedAt: true,   // năm dự án (bộ chọn năm) — thongTinBaoGia
+    vatPercent: true,   // cột "Thành tiền có thuế" của hàng chứng từ VAT
     hnStatus: true, hnReviewedAt: true, hnReviewerId: true,
     customer: { select: { code: true, name: true } },
     company: { select: { shortName: true, name: true } },
@@ -1431,7 +1433,7 @@ export async function getQuote(req: Request) {
   const id = Number(req.params.id);
   const quote = await prisma.quote.findFirst({ where: { id }, include: QUOTE_INCLUDE });
   if (!quote) throw httpError(404, "Không tìm thấy báo giá");
-  if (!canOnQuote(req.session, "read", quote)) {
+  if (!docDuocBaoGia(req.session, quote)) {
     throw httpError(403, "Bạn không có quyền xem báo giá này");
   }
   return quote;

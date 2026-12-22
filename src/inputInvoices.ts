@@ -25,6 +25,7 @@
 import { extraTableSum, bangNoiBoCoNgay, bangNoiBoCoCa, type MauBangNoiBo } from "./quoteUtils.js";
 import { codeLabel, sheetCode, soMa } from "./quoteCode.js";
 import { namVN } from "./vnTime.js";
+import { VAT_MAC_DINH } from "../shared/thue-chi.js";
 import { daDuyetHangHn, dauDuyetHangHn } from "./hnDuyetHang.js";
 import {
   hangCuaPhia,
@@ -75,6 +76,7 @@ export type BaoGiaDauVao = {
   projectCode?: string | null; projectVersion?: number | null; quoteNumber?: string | null;
   title: string; shortTitle?: string | null;
   quoteDate?: Date | string | null; convertedAt?: Date | string | null;
+  vatPercent?: unknown;
   hnStatus?: string | null; hnReviewedAt?: Date | string | null; hnReviewerId?: number | null; hnRejectNote?: string | null;
   customer?: { code?: string | null; name?: string | null } | null;
   company?: { shortName?: string | null; name?: string | null } | null;
@@ -113,6 +115,7 @@ const namDuAn = (q: BaoGiaDauVao): number | null => {
 const thongTinBaoGia = (q: BaoGiaDauVao) => ({
   quoteId: q.id, quoteCode: codeLabel(q), title: tieuDe(q), status: String(q.status ?? ""),
   projectYear: namDuAn(q),
+  vatPercent: q.vatPercent == null ? VAT_MAC_DINH : Number(q.vatPercent),
   customerCode: chu(q.customer?.code), customerName: chu(q.customer?.name),
   companyName: chu(q.company?.shortName) ?? chu(q.company?.name), createdByName: chu(q.createdBy?.displayName),
 });

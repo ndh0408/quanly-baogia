@@ -24,6 +24,7 @@
 // KHỐI B cần bảng: khoản do kế toán tích qua đúng route của trang Hóa đơn đầu vào.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/db.js";
 import { purgeSoftDeleted } from "../src/services/adminService.js";
@@ -101,7 +102,10 @@ describe.runIf(dbAvailable)("Lưu báo giá không làm mất khoản chi của 
       soPhienBan: await prisma.quoteVersion.count({ where: { quoteId: id } }),
     };
   };
-  const tichKhoan = (qid, side, rid, body) => ketoan.put(`/api/quotes/input-invoices/${qid}/${side}/${encodeURIComponent(rid)}`).send(body);
+  const tichKhoan = async (qid, side, rid, body) => {
+    if (body.paid) await duyetChiSan(qid, side, rid);
+    return ketoan.put(`/api/quotes/input-invoices/${qid}/${side}/${encodeURIComponent(rid)}`).send(body);
+  };
   const khoan = (qid, side, rid) => prisma.inputInvoiceEntry.findUnique({ where: { quoteId_side_rid: { quoteId: qid, side, rid } } });
   const dongDauVao = async (qid, side, rid) => {
     const r = await ketoan.get("/api/quotes/input-invoices");

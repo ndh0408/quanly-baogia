@@ -8,19 +8,65 @@ import {
   thanKhoanChi, fmtNgayThuan, laNgayThuan, nhanTrangThaiHang, NHAN_TRANG_THAI_HANG, phiaCuaLoai, tenBangRieng, lyDoKhongTich,
   canhBaoKhoan, anhHienDuoc, fmtSoLuong, laNgayHoaDon, giaTriTruong, xungDotKhoanChi, moTaXungDot, type DongKhoanChi, type NhapKhoanChi,
 } from "./khoanChi";
-import type { TrangThaiHangDauVao } from "./api";
+import { coLenhMoi, ganNhapLan, lanGoDo, tinhTrangLenh } from "./lanChi";
+import type { LanChi, TrangThaiHangDauVao } from "./api";
 
 const ANH = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
 const DU_QUYEN = { canPay: true, canEdit: true };
 const dong = (over: Partial<DongKhoanChi> = {}): DongKhoanChi => ({
-  version: 3, paid: false, hasPaidProof: false, tienDoi: false, invoiceDate: null, accountingNote: null, ...over,
+  version: 3, paid: false, hasPaidProof: false, tienDoi: false, accountingNote: null, ...over,
+});
+
+const lan = (id: string, amount: number, over: Partial<LanChi> = {}): LanChi => ({
+  id, date: null, amount, method: "chuyen-khoan", note: null, byId: 1, byName: "KT", at: "2026-12-01T00:00:00.000Z", duyetLuc: null, duyetBoi: null,
+  tuChoiLuc: null, tuChoiBoi: null, tuChoiLyDo: null, chiLuc: null, chiBoi: null, ...over,
+});
+
+describe("lần chi trong thân lệnh ghi (lib/lanChi.ts)", () => {
+  const LUC = "2026-12-02T00:00:00.000Z";
+  const r = dong({ paymentParts: [lan("a", 5000, { duyetLuc: LUC, chiLuc: LUC }), lan("b", 2000)] });
+  it("không đụng → không gửi; thêm lần → gửi CẢ danh sách kèm id cũ, lần mới không id; ô trống bỏ qua", () => {
+    expect(thanKhoanChi(r, { lan: {} }, DU_QUYEN)).toBeNull();
+    expect(thanKhoanChi(r, { lan: { them: [{ khoa: "x", tien: 0, date: "", method: "chuyen-khoan", note: "" }] } }, DU_QUYEN)).toBeNull();
+    expect(thanKhoanChi(r, { lan: { them: [{ khoa: "x", tien: 3000, date: "2026-12-24", method: "tien-mat", note: " đợt cuối " }] } }, DU_QUYEN)).toEqual({ baseVersion: 3, paymentParts: [
+      { id: "a", date: null, amount: 5000, method: "chuyen-khoan", note: null, chi: true },
+      { id: "b", date: null, amount: 2000, method: "chuyen-khoan", note: null, chi: false },
+      { date: "2026-12-24", amount: 3000, method: "tien-mat", note: "đợt cuối" },
+    ] });
+    expect(thanKhoanChi(r, { lan: { them: [{ khoa: "x", tien: 3000, date: "", method: "tien-mat", note: "" }] } }, { canPay: false, canEdit: true }), "thiếu quyền trả tiền").toBeNull();
+  });
+  it("bản VÁ theo từng lần: người khác vừa thêm lần 'c' thì lần đó vẫn còn trong thân", () => {
+    const moi = { ...r, version: 4, paymentParts: [...r.paymentParts!, lan("c", 700)] };
+    expect(thanKhoanChi(moi, { lan: { sua: { b: { tien: 2500 } } } }, DU_QUYEN)!.paymentParts!.map((d) => [d.id, d.amount])).toEqual([["a", 5000], ["b", 2500], ["c", 700]]);
+    expect(thanKhoanChi(moi, { lan: { xoa: ["b"] } }, DU_QUYEN)!.paymentParts!.map((d) => d.id)).toEqual(["a", "c"]);
+  });
+  it("lanGoDo: xoá trắng số tiền lần đang có, hoặc lần mới có ghi chú / ngày mà chưa có số → chặn Lưu", () => {
+    expect(lanGoDo({ sua: { b: { tien: 0 } } })).toBe(true);
+    expect(lanGoDo({ them: [{ khoa: "x", tien: 0, date: "2026-12-24", method: "tien-mat", note: "" }] })).toBe(true);
+    expect(lanGoDo({ them: [{ khoa: "x", tien: 0, date: "", method: "tien-mat", note: "" }] })).toBe(false);
+  });
+  it("coLenhMoi: thêm / đổi số tiền là lệnh phải duyệt; chỉ đổi ngày, hoặc bấm Thanh toán thì không", () => {
+    const gui = (n: NhapKhoanChi["lan"]) => coLenhMoi(r, ganNhapLan(r, n));
+    expect(gui({ sua: { b: { tien: 2500 } } })).toBe(true);
+    expect(gui({ sua: { b: { date: "2026-12-24" } } })).toBe(false);
+    expect(gui({ sua: { b: { chi: true } } })).toBe(false);
+    expect(gui({ xoa: ["b"] })).toBe(false);
+  });
+  it("tinhTrangLenh: đã duyệt đứng trước, rồi không duyệt, chờ duyệt; trả đủ → xong; chưa có lần nào → chưa gửi", () => {
+    const tt = (paymentParts: LanChi[], paid = false) => { const t = tinhTrangLenh({ paid, paymentParts }); return [t.tt, t.lan]; };
+    expect(tt([])).toEqual(["chua-gui", 0]);
+    expect(tt([], true)).toEqual(["xong", 0]);
+    expect(tt([lan("a", 1), lan("b", 1, { duyetLuc: LUC })])).toEqual(["da-duyet", 2]);
+    expect(tt([lan("a", 1), lan("b", 1, { tuChoiLuc: LUC })])).toEqual(["tu-choi", 2]);
+    expect(tt([lan("a", 1, { duyetLuc: LUC, chiLuc: LUC })])).toEqual(["dang-chi", 1]);
+    expect(tt([lan("a", 1, { duyetLuc: LUC, chiLuc: LUC })], true)).toEqual(["xong", 1]);
+  });
 });
 
 describe("thanKhoanChi — CHỈ trường đã đổi + baseVersion", () => {
   it("không đổi gì → null (không gửi lệnh rỗng); giá trị bằng dòng hiện tại cũng là không đổi", () => {
     expect(thanKhoanChi(dong(), {}, DU_QUYEN)).toBeNull();
     expect(thanKhoanChi(dong({ paid: true }), { paid: true }, DU_QUYEN)).toBeNull();
-    expect(thanKhoanChi(dong({ invoiceDate: "2026-10-01" }), { invoiceDate: "2026-10-01" }, DU_QUYEN)).toBeNull();
     expect(thanKhoanChi(dong({ accountingNote: "Đã nhận HĐ" }), { accountingNote: "  Đã nhận HĐ  " }, DU_QUYEN), "so sau khi trim").toBeNull();
     expect(thanKhoanChi(dong(), { accountingNote: "   " }, DU_QUYEN), "khoảng trắng trên ô trống").toBeNull();
   });
@@ -70,23 +116,21 @@ describe("thanKhoanChi — CHỈ trường đã đổi + baseVersion", () => {
     expect(thanKhoanChi(dong({ paid: false, tienDoi: true }), { xacNhanTien: true }, DU_QUYEN)).toBeNull();
   });
 
-  it("Ngày HĐ gửi 'YYYY-MM-DD'; xoá trắng gửi null. Ghi chú trim; xoá trắng gửi null", () => {
-    expect(thanKhoanChi(dong(), { invoiceDate: "2026-10-05" }, DU_QUYEN)).toEqual({ baseVersion: 3, invoiceDate: "2026-10-05" });
-    expect(thanKhoanChi(dong({ invoiceDate: "2026-10-01" }), { invoiceDate: "" }, DU_QUYEN)).toEqual({ baseVersion: 3, invoiceDate: null });
+  it("Ghi chú trim; xoá trắng gửi null", () => {
     expect(thanKhoanChi(dong(), { accountingNote: "  HĐ số 123  " }, DU_QUYEN)).toEqual({ baseVersion: 3, accountingNote: "HĐ số 123" });
     expect(thanKhoanChi(dong({ accountingNote: "cũ" }), { accountingNote: "  " }, DU_QUYEN)).toEqual({ baseVersion: 3, accountingNote: null });
   });
 
-  it("quyền THEO TRƯỜNG: thiếu invoice:input:pay thì tích / ảnh không vào thân; thiếu invoice:edit thì ngày / ghi chú không vào", () => {
-    const n: NhapKhoanChi = { paid: true, anhMoi: ANH, invoiceDate: "2026-10-05", accountingNote: "x" };
-    expect(thanKhoanChi(dong(), n, { canPay: false, canEdit: true })).toEqual({ baseVersion: 3, invoiceDate: "2026-10-05", accountingNote: "x" });
+  it("quyền THEO TRƯỜNG: thiếu invoice:input:pay thì tích / ảnh không vào thân; thiếu invoice:edit thì ghi chú không vào", () => {
+    const n: NhapKhoanChi = { paid: true, anhMoi: ANH, accountingNote: "x" };
+    expect(thanKhoanChi(dong(), n, { canPay: false, canEdit: true })).toEqual({ baseVersion: 3, accountingNote: "x" });
     expect(thanKhoanChi(dong(), n, { canPay: true, canEdit: false })).toEqual({ baseVersion: 3, paid: true, paidMethod: "chuyen-khoan", paidProof: ANH });
     expect(thanKhoanChi(dong(), n, { canPay: false, canEdit: false })).toBeNull();
   });
 
   it("dòng nạp lại (409 / realtime): ô CHƯA đụng không gửi, ô đã sửa so với giá trị MỚI + version mới", () => {
-    // Người dùng chỉ sửa ghi chú; kế toán khác vừa ghi Ngày HĐ và đổi version 3 → 4.
-    const moi = dong({ version: 4, invoiceDate: "2026-10-02", accountingNote: "của người kia" });
+    // Người dùng chỉ sửa ghi chú; kế toán khác vừa thêm một lần chi và đổi version 3 → 4.
+    const moi = dong({ version: 4, paymentParts: [lan("a", 100)], accountingNote: "của người kia" });
     expect(thanKhoanChi(moi, { accountingNote: "của tôi" }, DU_QUYEN)).toEqual({ baseVersion: 4, accountingNote: "của tôi" });
     // Người kia cũng vừa tích → lệnh "tích" của tôi thành không đổi, ảnh tôi chọn vẫn đi.
     expect(thanKhoanChi(dong({ version: 4, paid: true }), { paid: true, anhMoi: ANH }, DU_QUYEN)).toEqual({ baseVersion: 4, paidProof: ANH });
@@ -171,7 +215,7 @@ describe("laNgayHoaDon — ngày thuần có thật TRONG 2000–2100 (máy ch�
 
 describe("xungDotKhoanChi — người khác vừa sửa ĐÚNG ô mình đang sửa (realtime nạp lại không gây 409)", () => {
   const anh = (id: number, hienTai: boolean) => ({ id, uploadedAt: null, uploadedByName: null, retiredAt: null, retiredReason: null, source: "upload", hienTai });
-  const r = (over: Record<string, unknown> = {}) => ({ paid: false, hasPaidProof: false, invoiceDate: null, accountingNote: null, proofs: [], ...over }) as Parameters<typeof giaTriTruong>[0];
+  const r = (over: Record<string, unknown> = {}) => ({ paid: false, hasPaidProof: false, accountingNote: null, proofs: [], ...over }) as Parameters<typeof giaTriTruong>[0];
 
   it("giaTriTruong: ảnh so theo id ảnh HIỆN TẠI (thay ảnh là đổi); ảnh JSON cũ chưa có id vẫn khác 'không ảnh'; ghi chú so sau khi cắt", () => {
     expect(giaTriTruong(r({ hasPaidProof: true, proofs: [anh(3, false), anh(7, true)] }), "anh")).toBe("7");
@@ -180,18 +224,19 @@ describe("xungDotKhoanChi — người khác vừa sửa ĐÚNG ô mình đang s
     expect(giaTriTruong(r({ paid: true }), "paid")).toBe("1");
   });
   it("chỉ báo ô SẮP GHI mà đã đổi từ lúc mình bắt đầu sửa; ô chưa đụng (không có bản chụp) không bao giờ là xung đột", () => {
-    const goc = { accountingNote: "Cũ", invoiceDate: "" };
-    const nay = r({ accountingNote: "Của B", invoiceDate: "2026-10-01" });
+    const goc = { accountingNote: "Cũ", lan: giaTriTruong(r(), "lan") };
+    const nay = r({ accountingNote: "Của B", paymentParts: [lan("a", 100)] });
     expect(xungDotKhoanChi(goc, nay, { baseVersion: 1, accountingNote: "Của tôi" })).toEqual(["accountingNote"]);
-    expect(xungDotKhoanChi(goc, nay, { baseVersion: 1, invoiceDate: "2026-10-09" })).toEqual(["invoiceDate"]);
+    expect(xungDotKhoanChi(goc, nay, { baseVersion: 1, paymentParts: [] })).toEqual(["lan"]);
+    expect(xungDotKhoanChi({ lan: giaTriTruong(nay, "lan") }, r({ paymentParts: [lan("a", 100, { duyetLuc: "2026-12-02T00:00:00.000Z" })] }), { baseVersion: 1, paymentParts: [] }), "người duyệt vừa duyệt KHÔNG phải xung đột giữa hai kế toán").toEqual([]);
     expect(xungDotKhoanChi({}, nay, { baseVersion: 1, accountingNote: "x" }), "không có bản chụp").toEqual([]);
     expect(xungDotKhoanChi({ accountingNote: "Của B" }, nay, { baseVersion: 1, accountingNote: "x" }), "bắt đầu sửa SAU khi B lưu").toEqual([]);
     expect(xungDotKhoanChi({ paid: "0", anh: "" }, r({ paid: true, hasPaidProof: true, proofs: [anh(9, true)] }), { baseVersion: 2, paidProof: "data:x" })).toEqual(["anh"]);
   });
   it("moTaXungDot nêu giá trị MỚI người kia vừa ghi", () => {
     expect(moTaXungDot(r({ accountingNote: "Của B" }), "accountingNote")).toBe("Ghi chú kế toán → “Của B”");
-    expect(moTaXungDot(r({ invoiceDate: "2026-10-01" }), "invoiceDate")).toBe("Ngày hóa đơn → 01/10/2026");
-    expect(moTaXungDot(r(), "invoiceDate")).toBe("Ngày hóa đơn → (trống)");
+    expect(moTaXungDot(r({ paymentParts: [lan("a", 5000), lan("b", 700)] }), "lan")).toBe("Các lần chi → lần 1: 5.000, lần 2: 700");
+    expect(moTaXungDot(r(), "lan")).toBe("Các lần chi → (chưa có lần nào)");
     expect(moTaXungDot(r({ paid: true }), "paid")).toBe("Đã chi → Đã chi");
     expect(moTaXungDot(r({ accountingNote: "x".repeat(100) }), "accountingNote")).toMatch(/…”$/);
   });

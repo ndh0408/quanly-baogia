@@ -20,6 +20,7 @@
 //   3. Ảnh ủy nhiệm chi là PII của bên thứ ba: đọc phải để lại nhật ký, nhật ký không chép ảnh.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/db.js";
 import { PERMISSIONS as P } from "../src/permissions.js";
@@ -81,6 +82,7 @@ describe.runIf(dbAvailable)("ảnh chứng từ / đã chi hàng nội bộ: rou
 
     // Kế toán tích ĐÃ CHI + đính ảnh — đường hợp lệ DUY NHẤT để ảnh vào CSDL.
     const kt = await dangNhap(ketoanU);
+    await duyetChiSan(quoteId, "sheet", RID);
     const pay = await kt.put(`/api/quotes/input-invoices/${quoteId}/sheet/${RID}`).send({ baseVersion: 0, paid: true, paidProof: ANH });
     expect(pay.status, JSON.stringify(pay.body)).toBe(200);
 
@@ -92,6 +94,7 @@ describe.runIf(dbAvailable)("ảnh chứng từ / đã chi hàng nội bộ: rou
     const r2 = await tao(`${TAG} báo giá đã xoá`);
     expect(r2.status, JSON.stringify(r2.body)).toBe(201);
     quoteXoaId = r2.body.id;
+    await duyetChiSan(quoteXoaId, "sheet", RID);
     expect((await kt.put(`/api/quotes/input-invoices/${quoteXoaId}/sheet/${RID}`).send({ baseVersion: 0, paid: true, paidProof: ANH })).status).toBe(200);
     await prisma.quote.delete({ where: { id: quoteXoaId } });   // xoá MỀM (deletedAt), sheet + khoản vẫn còn
   });

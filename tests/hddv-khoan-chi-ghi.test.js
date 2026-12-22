@@ -24,6 +24,7 @@ import request from "supertest";
 import bcrypt from "bcryptjs";
 import { createHash } from "node:crypto";
 import { agentWithCsrf } from "./helpers/agent.js";
+import { duyetChiSan } from "./helpers/duyetChi.js";
 import { prisma } from "../src/db.js";
 import { PERMISSIONS as P } from "../src/permissions.js";
 
@@ -91,7 +92,9 @@ describe.runIf(dbAvailable)("Khoản chi (Hóa đơn đầu vào): PUT /api/quot
    * PUT một khoản. Mỗi lượt tự soát hai bất biến của MỌI phản hồi: realtime 'inputInvoice' phát đúng 1 lần khi 200 và
    * 0 lần khi lỗi (4xx không được làm mọi tab nạp lại); phản hồi 200 không mang ảnh, tổng tiền hay thông tin khách.
    */
-  const ghi = async (agent, qid, side, rid, body) => {
+  const ghi = async (agent, qid, side, rid, body, duyetSan = true) => {
+    // Luật duyệt chi có bài riêng (tests/duyet-chi-nhieu-lan.test.js). duyetSan=false: bài đòi CHƯA có khoản nào trong CSDL.
+    if (duyetSan && body.paid === true) await duyetChiSan(qid, side, rid);
     const truoc = demPhat();
     const r = await agent.put(duongDan(qid, side, rid)).send(body);
     const phat = demPhat() - truoc;
@@ -337,7 +340,7 @@ describe.runIf(dbAvailable)("Khoản chi (Hóa đơn đầu vào): PUT /api/quot
     it("tài khoản CHI PHÍ (thành viên, còn giữ quote:internal:pay cũ) → 403 ở route kế toán (ghi lẫn xem ảnh), 404 ở cả bốn route cũ; CSDL không đổi", async () => {
       const cp = await dn(chiPhi);
       const sheetId = (await prisma.quoteSheet.findFirst({ where: { quoteId: qQuyen.id } })).id;
-      const r = await ghi(cp, qQuyen.id, "sheet", "q-1", { baseVersion: 0, paid: true });
+      const r = await ghi(cp, qQuyen.id, "sheet", "q-1", { baseVersion: 0, paid: true }, false);
       expect(r.status, JSON.stringify(r.body)).toBe(403);
       expect((await xemAnh(cp, qQuyen.id, "sheet", "q-1")).status).toBe(403);
       expect((await cp.post(`/api/quotes/${qQuyen.id}/extra/${sheetId}/q-1/pay`).send({ paid: true })).status).toBe(404);
@@ -352,7 +355,7 @@ describe.runIf(dbAvailable)("Khoản chi (Hóa đơn đầu vào): PUT /api/quot
     it("manager / nhân sự / account HN / người chỉ có invoice:read (Quản lý dự án) → 403 — vào route cần invoice:page", async () => {
       for (const [ten, u] of [["manager", manager], ["nhân sự", nhanSu], ["account HN", hnU], ["xem dự án", chiXemDuAn]]) {
         const a = await dn(u);
-        const r = await ghi(a, qQuyen.id, "sheet", "q-1", { baseVersion: 0, paid: true });
+        const r = await ghi(a, qQuyen.id, "sheet", "q-1", { baseVersion: 0, paid: true }, false);
         expect(r.status, `${ten}: ${JSON.stringify(r.body)}`).toBe(403);
         expect((await xemAnh(a, qQuyen.id, "sheet", "q-1")).status, ten).toBe(403);
       }
@@ -470,6 +473,11 @@ describe.runIf(dbAvailable)("Khoản chi (Hóa đơn đầu vào): PUT /api/quot
       const dong = async () => (await kt.get("/api/quotes/input-invoices")).body.data.find((x) => x.key === `${qTienDoi.id}:sheet:td-1`);
       expect(await dong()).toMatchObject({ paid: true, paidAmount: 100000, amount: 300000, tienDoi: true });
 
+      // "Xác nhận số tiền hiện tại" chỉ dành cho khoản chi TỪ TRƯỚC khi có lệnh chi từng lần; khoản có lần chi mà thành tiền
+      // tăng thì phải thêm lần chi cho phần thiếu — không xác nhận suông được.
+      const thieu = await ghi(kt, qTienDoi.id, "sheet", "td-1", { baseVersion: 1, paid: true });
+      expect([thieu.status, thieu.body.code], JSON.stringify(thieu.body)).toEqual([409, "chua-chi-du"]);
+      await prisma.$executeRaw`UPDATE "InputInvoiceEntry" SET "paymentParts" = NULL WHERE "quoteId" = ${qTienDoi.id} AND rid = 'td-1'`;
       const truoc = await baoGiaTrongDb(qTienDoi.id);
       const xn = await ghi(kt, qTienDoi.id, "sheet", "td-1", { baseVersion: 1, paid: true });
       expect(xn.status, JSON.stringify(xn.body)).toBe(200);
@@ -533,12 +541,12 @@ describe.runIf(dbAvailable)("Khoản chi (Hóa đơn đầu vào): PUT /api/quot
 
     it("chưa có khoản mà gửi baseVersion ≠ 0 → 409 và KHÔNG để lại khoản rỗng; thiếu baseVersion / baseVersion chuỗi → 400", async () => {
       const kt = await dn(ketoan);
-      const r = await ghi(kt, qPhienBan.id, "sheet", "v-2", { baseVersion: 3, paid: true });
+      const r = await ghi(kt, qPhienBan.id, "sheet", "v-2", { baseVersion: 3, paid: true }, false);
       expect(r.status, JSON.stringify(r.body)).toBe(409);
       expect(r.body.code).toBe("khoan-chi-da-doi");
       expect(await khoan(qPhienBan.id, "sheet", "v-2"), "khoản gieo trong transaction phải cuộn lại theo 409").toBeNull();
-      expect((await ghi(kt, qPhienBan.id, "sheet", "v-2", { paid: true })).status).toBe(400);
-      expect((await ghi(kt, qPhienBan.id, "sheet", "v-2", { baseVersion: "0", paid: true })).status).toBe(400);
+      expect((await ghi(kt, qPhienBan.id, "sheet", "v-2", { paid: true }, false)).status).toBe(400);
+      expect((await ghi(kt, qPhienBan.id, "sheet", "v-2", { baseVersion: "0", paid: true }, false)).status).toBe(400);
       expect((await ghi(kt, qPhienBan.id, "sheet", "v-2", { baseVersion: 0 })).status, "không có gì để đổi").toBe(400);
       expect((await ghi(kt, qPhienBan.id, "sheet", "v-2", { baseVersion: 0, paid: "true" })).status, "paid chuỗi không được coerce").toBe(400);
       expect(await khoan(qPhienBan.id, "sheet", "v-2")).toBeNull();
@@ -598,7 +606,7 @@ describe.runIf(dbAvailable)("Khoản chi (Hóa đơn đầu vào): PUT /api/quot
         [{ baseVersion: 0, paid: false, paidProof: ANH_THAT }, 400],
         [{ baseVersion: 0, paid: true, paidProof: quaTran }, 400],
       ]) {
-        const r = await ghi(kt, qAnh.id, "sheet", "a-loi", body);
+        const r = await ghi(kt, qAnh.id, "sheet", "a-loi", body, false);
         expect(r.status, `${String(body.paidProof).slice(0, 40)} → ${JSON.stringify(r.body).slice(0, 200)}`).toBe(status);
         if (code) expect(r.body.code).toBe(code);
       }

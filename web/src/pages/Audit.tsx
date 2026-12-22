@@ -39,6 +39,8 @@ const ACTION_GROUPS: [string, [string, string][]][] = [
     // Nhãn đặt theo ĐÚNG việc mà nơi gọi làm — đã đọc từng nơi gọi, không suy từ tên mã.
     ["quote.sign", "Ký duyệt sheet"], ["quote.unsign", "Gỡ ký duyệt sheet"],
     ["quote.internal.pay", "Đánh dấu ĐÃ chi (Hóa đơn đầu vào)"], ["quote.internal.unpay", "Gỡ đánh dấu đã chi (Hóa đơn đầu vào)"],
+    ["quote.internal.lenh-chi", "Gửi / sửa lệnh chi từng lần (Hóa đơn đầu vào)"],
+    ["quote.internal.duyet-chi", "Duyệt chi"], ["quote.internal.khong-duyet-chi", "Không duyệt chi"], ["quote.internal.bo-duyet-chi", "Rút lại lệnh duyệt chi"],
   ]],
   ["Khách hàng", [
     ["customer.create", "Thêm khách hàng"], ["customer.update", "Sửa khách hàng"], ["customer.delete", "Xóa khách hàng"],

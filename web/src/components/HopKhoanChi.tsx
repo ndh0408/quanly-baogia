@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { api, ApiError, isPreviewMode, type HinhThucChi, type InputInvoiceRow, type KhoanChiDto } from "../lib/api";
+import { api, ApiError, isPreviewMode, type HinhThucChi, type InputInvoiceRow, type KhoanChiDto, type LanChi } from "../lib/api";
 import { toast, confirmModal, useEscClose } from "../lib/ui";
 import { compressImage, docTepPdf, LOI_DOC_ANH } from "../lib/anhChungTu";
 import { TaiPdf } from "./XemChungTu";
 import { CHUNG_TU, dangGoIME } from "../lib/gridShared";
 import { fmtMoney, fmtDate, fmtDateTime } from "../lib/format";
 import {
-  LOAI_BANG, NHAN_HINH_THUC, NHAN_LY_DO_RUT, anhHienDuoc, laPdfDataUrl, fmtSoLuong, giaTriTruong, hinhThucCua, hinhThucGoiY, laNgayHoaDon,
+  LOAI_BANG, NHAN_HINH_THUC, NHAN_LY_DO_RUT, anhHienDuoc, laPdfDataUrl, fmtNgayThuan, fmtSoLuong, giaTriTruong, hinhThucCua,
   lyDoKhongTich, moTaXungDot, nhanTrangThaiHang, tenBangRieng, thanKhoanChi, xungDotKhoanChi, type GocKhoanChi, type NhapKhoanChi, type TruongKhoanChi,
 } from "../lib/khoanChi";
+import { cacLan, chiTuTruoc, coLenhMoi, congCua, lanGoDo, ngayTraGanNhat, type NhapLan } from "../lib/lanChi";
+import { nhanThue, tienCoThue, VAT_MAC_DINH } from "../../../shared/thue-chi";
+import { CacLanChi, lanTrong } from "./CacLanChi";
 
-// HỘP "KHOẢN CHI" — trang Hóa đơn đầu vào (chủ repo 2026-10-06: "cái thanh toán bên đó là cho kế toán"). Kế toán tích
-// ĐÃ CHI + ảnh ủy nhiệm chi (quyền invoice:input:pay) và ghi Ngày hóa đơn + Ghi chú kế toán (quyền invoice:edit) của MỘT
-// hàng bảng nội bộ. Máy chủ: PUT /api/quotes/input-invoices/:quoteId/:side/:rid (src/services/inputInvoiceService.ts).
+// HỘP "KHOẢN CHI" — trang Hóa đơn đầu vào (chủ repo 2026-10-06: "cái thanh toán bên đó là cho kế toán"). Kế toán lập LỆNH
+// CHI TỪNG LẦN, bấm Thanh toán khi lệnh được duyệt (components/CacLanChi.tsx), đính ảnh ủy nhiệm chi (quyền
+// invoice:input:pay) và ghi Ghi chú kế toán (quyền invoice:edit) của MỘT hàng bảng nội bộ. Máy chủ: PUT /api/quotes/input-invoices/:quoteId/:side/:rid (src/services/inputInvoiceService.ts).
 //
 // · Trang vẽ hộp ở MỨC TRANG, ngoài <tr>: sự kiện React đi qua cây thành phần chứ không theo DOM, hộp nằm trong dòng thì
 //   mọi cú bấm trong hộp nổi lên onClick của dòng — với người mở được báo giá là nhảy sang màn soạn giữa lúc đang ghi.
@@ -22,9 +25,9 @@ import {
 // · Realtime nạp lại dòng giữa chừng KHÔNG gây 409 (baseVersion theo dòng mới): ô mình đang sửa mà người khác vừa đổi →
 //   hỏi trước khi ghi đè (lib/khoanChi.ts xungDotKhoanChi).
 // · Còn thay đổi chưa lưu: F5 / đóng tab hỏi (beforeunload); Back / menu hỏi qua cờ dùng chung `__editorDirty` (Shell).
-// · HÌNH THỨC THANH TOÁN (chủ repo 2026-10-07: "có khi là tiền mặt"): chọn khi tích, đổi được sau đó; tích mới gợi ý theo
-//   chứng từ của dòng (TM → tiền mặt — lib/khoanChi.ts hinhThucGoiY). Tiền mặt không có ủy nhiệm chi: ô ảnh thành "Ảnh phiếu
-//   chi (không bắt buộc)" và không nhắc thiếu ảnh.
+// · Ô "ĐÃ CHI" cả khoản tự tích khi các lần đã trả đủ; tích tay được khi số đã DUYỆT ít nhất bằng thành tiền (vd hóa đơn nhà
+//   cung cấp thấp hơn số tính sẵn). HÌNH THỨC nằm ở từng lần; khoản chi từ trước khi có lệnh chi thì vẫn chọn ở đây.
+//   Tiền mặt không có ủy nhiệm chi: ô ảnh thành "Ảnh phiếu chi (không bắt buộc)" và không nhắc thiếu ảnh.
 
 const HINH_THUC: readonly HinhThucChi[] = ["chuyen-khoan", "tien-mat"];
 
@@ -58,9 +61,12 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
   const [nhap, setNhap] = useState<NhapKhoanChi>({});
   const [dangLuu, setDangLuu] = useState(false);
   const [dangNen, setDangNen] = useState(false);
-  // Ô ngày lỗi: "do" = gõ dở ("dd/10/2026" — trình duyệt báo value "", lưu lúc đó là XOÁ ngày đang có); "khoang" = ngoài
-  // 2000–2100 (min/max của ô không chặn gõ tay; máy chủ 400). Cả hai chặn Lưu tới khi sửa.
-  const [ngayLoi, setNgayLoi] = useState<"" | "do" | "khoang">("");
+  // Các lần chi có ô ngày LỖI: gõ dở ("dd/10/2026" — trình duyệt báo value "", lưu lúc đó là XOÁ ngày đang có), hoặc ngoài
+  // 2000–2100 (min/max của ô không chặn gõ tay; máy chủ 400). Chặn Lưu tới khi sửa.
+  const [lanNgayLoi, setLanNgayLoi] = useState<ReadonlySet<string>>(new Set());
+  const ngayLoi = lanNgayLoi.size > 0;
+  // Ô trống cho lần chi kế tiếp có SẴN lúc mở hộp ("lần sau nhấn vào có thêm ô để nhập thêm") — chưa gõ số thì không tính là sửa.
+  const oTrong = useRef(lanTrong(row.chungTu));
   const [xem, setXem] = useState<XemAnh | null>(null);
   const hopRef = useRef<HTMLDivElement>(null);
   const tepRef = useRef<HTMLInputElement>(null);
@@ -75,20 +81,33 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
 
   const quyen = { canPay, canEdit };
   const than = thanKhoanChi(row, nhap, quyen);
-  const coThayDoi = than !== null || !!ngayLoi;
+  const goDo = lanGoDo(nhap.lan);
+  const coThayDoi = than !== null || ngayLoi || goDo;
   const paid = canPay ? nhap.paid ?? row.paid : row.paid;
   // Hình thức ĐANG hiện: đã chọn trong hộp → của khoản (đã chi) → gợi ý (tích mới; doiDaChi cũng đặt sẵn vào `nhap`).
   const hinhThuc: HinhThucChi | null = !paid ? null
-    : canPay ? nhap.paidMethod ?? (row.paid ? hinhThucCua(row) : hinhThucGoiY(row.chungTu)) : hinhThucCua(row);
-  const tienMat = hinhThuc === "tien-mat";
-  const lyDoTich = lyDoKhongTich(row);
+    : canPay ? nhap.paidMethod ?? hinhThucCua({ ...row, paid: true }) : hinhThucCua(row);
+  const lanDs = cacLan(row);
+  const coLan = lanDs.length > 0;
+  const lanDaTra = lanDs.filter((d) => d.chiLuc);
+  /** Đã có tiền ra (đủ hoặc mới một phần) — từ lúc đó đính được ảnh chứng từ. */
+  const coTienRa = paid || lanDaTra.length > 0;
+  const tienMat = lanDaTra.length ? lanDaTra.every((d) => d.method === "tien-mat") : hinhThuc === "tien-mat";
+  const c = congCua(row);
+  // Tích tay cả khoản chỉ khi số đã duyệt đủ thành tiền (máy chủ: 409 chua-duyet-tt).
+  const lyDoTich = lyDoKhongTich(row) ?? (!row.paid && (!lanDs.some((d) => d.duyetLuc) || c.daChi + c.daDuyet < row.amount)
+    ? "Nhập số tiền ở Các lần chi rồi Lưu để gửi duyệt. Được duyệt thì bấm Thanh toán — trả đủ là tự thành Đã chi." : null);
   const ghiDuoc = row.coTheGhi && !!row.rid && !mat;
   const khoaTich = !canPay || !!lyDoTich || !ghiDuoc;
   // Ảnh MỚI chỉ cho khoản đang / sẽ là ĐÃ CHI, và hàng còn trong báo giá (máy chủ: 400 chua-danh-dau / 409 hang-khong-con).
-  const dinhAnhDuoc = canPay && paid && ghiDuoc && row.trangThaiHang !== "khong-con-hang";
+  const dinhAnhDuoc = canPay && coTienRa && ghiDuoc && row.trangThaiHang !== "khong-con-hang";
   // Đang nén ảnh thì CHƯA Lưu: bấm lúc đó là ghi khoản thiếu đúng tấm ảnh người dùng vừa chọn.
-  const luuDuoc = !!than && !dangLuu && !dangNen && !ngayLoi && ghiDuoc;
-  const ngay = nhap.invoiceDate ?? row.invoiceDate ?? "";
+  const luuDuoc = !!than && !dangLuu && !dangNen && !ngayLoi && !goDo && ghiDuoc;
+  const guiLenh = coLenhMoi(row, than?.paymentParts);
+  const themLanDuoc = row.trangThaiHang === "binh-thuong";
+  const nhapLan: NhapLan = { ...nhap.lan, them: nhap.lan?.them ?? (c.conLai > 0 ? [oTrong.current] : []) };
+  const suaLan = (f: (n: NhapLan) => NhapLan) => { batDauSua("lan"); setNhap((x) => ({ ...x, lan: f({ ...x.lan, them: x.lan?.them ?? nhapLan.them }) })); };
+  const baoNgayLoi = (khoa: string, loi: boolean) => setLanNgayLoi((s) => { const m = new Set(s); if (loi) m.add(khoa); else m.delete(khoa); return m; });
   const ghiChu = nhap.accountingNote ?? row.accountingNote ?? "";
   const anhTruoc = row.proofs.filter((p) => !p.hienTai && p.loai !== "vat");
   // HÓA ĐƠN VAT (chủ repo 2026-10-06: "nếu có VAT thì cho thêm ô bỏ VAT vào") — ĐỘC LẬP với đã chi: đưa trước hay sau khi
@@ -128,8 +147,11 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
   }, [dangLuu, coThayDoi, onDong]);
   useEscClose(dong);
 
-  const luu = async () => {
-    if (!than || !luuDuoc || !row.rid) return;
+  /** `them` = phần vá thêm của nút Thanh toán / Bỏ đánh dấu ở một lần chi: ghi ngay cùng những gì đang sửa, hộp ở lại. */
+  const luu = async (them?: { lanId: string; chi: boolean }) => {
+    const n: NhapKhoanChi = them ? { ...nhap, lan: { ...nhap.lan, sua: { ...nhap.lan?.sua, [them.lanId]: { ...nhap.lan?.sua?.[them.lanId], chi: them.chi } } } } : nhap;
+    const than = thanKhoanChi(row, n, quyen);
+    if (!than || !row.rid || !ghiDuoc || dangLuu || dangNen || ngayLoi || goDo) return;
     const xd = xungDotKhoanChi(goc.current, row, than);
     if (xd.length) {
       const ai = row.keToanCapNhatBoi ? `${row.keToanCapNhatBoi} đã` : "Người khác đã";
@@ -152,7 +174,15 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
         return;
       }
       if (kq && kq.row) onDaLuu(kq.row);
-      toast("Đã lưu khoản chi", "success");
+      if (them) {
+        // Ở lại hộp: ngay sau khi trả tiền là lúc đính ảnh ủy nhiệm chi.
+        toast(them.chi ? "Đã ghi nhận thanh toán" : "Đã bỏ đánh dấu thanh toán", "success");
+        goc.current = {};
+        oTrong.current = lanTrong(row.chungTu);
+        if (conSong.current) { setNhap({}); if (kq?.row) banLucMo.current = kq.row.version; }
+        return;
+      }
+      toast(guiLenh ? "Đã gửi lệnh chi — chờ duyệt ở trang Duyệt chi" : "Đã lưu khoản chi", "success");
       onDong();
     } catch (ex) {
       const ma = maLoi(ex);
@@ -160,7 +190,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
       if (st === 409 && ma === "khoan-chi-da-doi") {
         toast("Kế toán khác vừa sửa khoản này — đã nạp lại, phần bạn đang nhập vẫn giữ", "error");
         onNapLai();
-      } else if (st === 404 || (st === 409 && (ma.startsWith("hang-") || ma === "bao-gia-da-xoa"))) {
+      } else if (st === 404 || (st === 409 && (ma.startsWith("hang-") || ma === "bao-gia-da-xoa" || ma === "chua-duyet-tt" || ma === "lan-chi-da-chi"))) {
         // Dòng vừa bị xoá / bỏ duyệt / báo giá vừa bị xoá: dữ liệu trong tay đã cũ — báo đúng lời máy chủ rồi nạp lại.
         toast(ex instanceof ApiError ? ex.message : "Dòng này vừa thay đổi — đã nạp lại", "error");
         onNapLai();
@@ -183,21 +213,31 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void luu(); }
   };
 
+  const thanhToan = async (d: LanChi, lan: number) => {
+    const v = nhap.lan?.sua?.[d.id] ?? {}, ngay = v.date ?? d.date;
+    const ok = await confirmModal(`Thanh toán chi lần ${lan}`,
+      `${fmtMoney(d.amount)} đ · ${NHAN_HINH_THUC[v.method ?? d.method]} · ngày ${ngay ? fmtNgayThuan(ngay) : "hôm nay"} — cho "${row.name}". Bấm khi tiền đã chuyển / đã đưa.`, { confirmText: "Thanh toán" });
+    if (ok && conSong.current) { batDauSua("lan"); await luu({ lanId: d.id, chi: true }); }
+  };
+  const boThanhToan = async (d: LanChi, lan: number) => {
+    const ok = await confirmModal(`Bỏ đánh dấu đã thanh toán lần ${lan}`, `${fmtMoney(d.amount)} đ sẽ không còn tính là đã chi. Lệnh duyệt vẫn giữ — bấm Thanh toán lại được.`, { danger: true, confirmText: "Bỏ đánh dấu" });
+    if (ok && conSong.current) { batDauSua("lan"); await luu({ lanId: d.id, chi: false }); }
+  };
+
   const doiDaChi = async (v: boolean) => {
     if (!v && row.paid) {
       // Bỏ tích một khoản ĐÃ LƯU là đã chi: hỏi trước — máy chủ rút ảnh hiện tại khỏi khoản (ảnh không bị xoá).
       const ok = await confirmModal(
         "Bỏ đánh dấu ĐÃ CHI",
-        `Bỏ đánh dấu ĐÃ CHI cho "${row.name}"?${row.hasPaidProof ? " Ảnh hiện tại sẽ được RÚT khỏi khoản — vẫn giữ trong lịch sử." : ""} Chỉ ghi khi bấm Lưu.`,
+        `Bỏ đánh dấu ĐÃ CHI cho "${row.name}"?${coLan ? " Mọi lần chi trở về chưa thanh toán (lệnh duyệt vẫn giữ)." : ""}${row.hasPaidProof ? " Ảnh hiện tại sẽ được RÚT khỏi khoản — vẫn giữ trong lịch sử." : ""} Chỉ ghi khi bấm Lưu.`,
         { danger: true, confirmText: "Bỏ đánh dấu" },
       );
       if (!ok) return;
     }
     batDauSua("paid");
-    // Tích MỚI: đặt sẵn hình thức gợi ý (TM → tiền mặt). Tích lại khoản đã lưu là đã chi (vừa bỏ tích trong hộp): giữ hình
-    // thức của khoản. Bỏ tích: xoá — máy chủ cũng xoá hình thức khi bỏ tích.
+    // Bỏ tích: xoá hình thức — máy chủ cũng xoá.
     setNhap((x) => (v
-      ? { ...x, paid: true, paidMethod: row.paid ? x.paidMethod : x.paidMethod ?? hinhThucGoiY(row.chungTu) }
+      ? { ...x, paid: true }
       : { ...x, paid: false, paidMethod: undefined, anhMoi: undefined, goAnh: undefined, xacNhanTien: undefined }));
   };
 
@@ -263,7 +303,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
     <div className="modal-backdrop inv-in-hop-nen"
          onMouseDown={(e) => { nenBam.current = e.target === e.currentTarget; }}
          onClick={(e) => { if (e.target === e.currentTarget && nenBam.current) void dong(); }}>
-      <div ref={hopRef} className="modal modal-sm inv-in-hop" role="dialog" aria-modal="true" aria-label={`Khoản chi — ${row.name}`} onKeyDown={phim}>
+      <div ref={hopRef} className="modal inv-in-hop" role="dialog" aria-modal="true" aria-label={`Khoản chi — ${row.name}`} onKeyDown={phim}>
         <div className="modal-head">
           <h3>Khoản chi</h3>
           <button type="button" className="x" onClick={() => void dong()} aria-label="Đóng">✕</button>
@@ -282,6 +322,8 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
             <dd>{row.customerName || row.customerCode || "—"}</dd>
             <dt>Loại bảng</dt>
             <dd><span className={`extra-cat-badge cat-${row.category}`}>{LOAI_BANG[row.category] ?? row.category}</span>{tenRieng ? ` · ${tenRieng}` : ""}</dd>
+            <dt>Chương trình</dt>
+            <dd>{row.title || "—"}</dd>
             <dt>Hạng mục</dt>
             <dd>{row.name || "—"}{row.detail ? <span className="muted"> — {row.detail}</span> : null}</dd>
             <dt>Thành tiền</dt>
@@ -289,16 +331,29 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
               <strong>{fmtMoney(row.amount)}</strong>
               <span className="muted"> ({fmtSoLuong(row.quantity)}{row.unit ? ` ${row.unit}` : ""} × {fmtMoney(row.unitPrice)}{row.days != null && row.days > 0 ? ` × ${fmtSoLuong(row.days)} ngày` : ""}{row.shifts != null && row.shifts > 0 ? ` × ${fmtSoLuong(row.shifts)} ca` : ""}){row.chungTu ? ` · ${NHAN_CHUNG_TU[row.chungTu] ?? row.chungTu}` : ""}</span>
             </dd>
-            <dt>Duyệt</dt>
+            {row.chungTu && row.chungTu !== "TM" && (
+              <>
+                <dt>Có thuế</dt>
+                <dd><strong>{fmtMoney(tienCoThue(row.amount, row.chungTu, row.vatPercent ?? VAT_MAC_DINH))}</strong> <span className="muted">({nhanThue(row.chungTu, row.vatPercent ?? VAT_MAC_DINH)})</span></dd>
+              </>
+            )}
+            <dt>Account duyệt</dt>
             <dd>{row.approvedByName || "—"}{row.approvedAt ? ` · ${fmtDate(row.approvedAt)}` : ""}</dd>
+            {row.invoiceDate && <><dt>Ngày hóa đơn</dt><dd>{fmtNgayThuan(row.invoiceDate)}</dd></>}
             <dt>Trạng thái hàng</dt>
             <dd className={row.trangThaiHang === "binh-thuong" ? undefined : "inv-in-hop-canh"}>{row.trangThaiHang === "binh-thuong" ? nhanTrangThaiHang(row.trangThaiHang) : `⚠ ${nhanTrangThaiHang(row.trangThaiHang)}`}</dd>
           </dl>
 
+          {chiTuTruoc(row)
+            ? null
+            : <CacLanChi row={row} nhap={nhapLan} ghiDuoc={canPay && ghiDuoc} themDuoc={themLanDuoc} dangLuu={dangLuu || dangNen || ngayLoi || goDo}
+                         onNhap={suaLan} onNgayLoi={baoNgayLoi} onThanhToan={(d, lan) => void thanhToan(d, lan)} onBoThanhToan={(d, lan) => void boThanhToan(d, lan)} />}
+          {goDo && <p className="inv-in-hop-canh" role="status">Có lần chi chưa nhập số tiền.</p>}
+
           <div className="inv-in-hop-o">
             <label className="inv-in-hop-tick">
               <input type="checkbox" name="paid" checked={paid} disabled={khoaTich} onChange={(e) => void doiDaChi(e.currentTarget.checked)} />
-              <span><b>Đã chi</b>{row.paid && row.paidAt ? ` · ${fmtDate(row.paidAt)}` : ""}</span>
+              <span><b>Đã chi</b>{coLan ? " cả khoản" : ""}{row.paid ? ` · ${fmtNgayThuan(ngayTraGanNhat(row)) || fmtDate(row.paidAt)}` : ""}</span>
             </label>
             {!canPay
               ? <p className="inv-in-hop-lydo">Bạn chưa có quyền tích ĐÃ CHI — nhờ quản trị cấp quyền Hóa đơn đầu vào: tích ĐÃ CHI + ảnh chứng từ.</p>
@@ -308,7 +363,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
             )}
           </div>
 
-          {paid && (
+          {paid && !coLan && (
             <div className="inv-in-hop-o inv-in-hop-hinh-thuc" role="radiogroup" aria-label="Hình thức thanh toán">
               <span className="inv-in-hop-nhan">Hình thức thanh toán</span>
               <div className="inv-in-hop-hang">
@@ -320,9 +375,6 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
                   </label>
                 ))}
               </div>
-              {canPay && !row.paid && nhap.paidMethod === "tien-mat" && row.chungTu === "TM" && (
-                <p className="inv-in-hop-lydo">Gợi ý theo chứng từ TM của dòng — đổi được trước khi Lưu.</p>
-              )}
             </div>
           )}
 
@@ -356,13 +408,13 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
                     <span>📎 Đã có ảnh</span>
                     <button type="button" className="btn btn-sm" onClick={() => void xemAnh(null)}>Xem ảnh</button>
                     {dinhAnhDuoc && nutChonAnh("Thay ảnh")}
-                    {paid && ghiDuoc && <button type="button" className="btn btn-sm" onClick={() => { batDauSua("anh"); setNhap((x) => ({ ...x, goAnh: true })); }}>Gỡ ảnh</button>}
+                    {coTienRa && ghiDuoc && <button type="button" className="btn btn-sm" onClick={() => { batDauSua("anh"); setNhap((x) => ({ ...x, goAnh: true })); }}>Gỡ ảnh</button>}
                   </div>
                 ) : (
                   <div className="inv-in-hop-hang">
                     {nhap.goAnh
                       ? <span className="inv-in-hop-canh">Ảnh hiện tại sẽ được gỡ khi Lưu (vẫn giữ trong lịch sử).</span>
-                      : <span className="muted">{!paid ? "Tích “Đã chi” rồi mới đính ảnh." : tienMat ? "Chưa có ảnh phiếu chi — tiền mặt không bắt buộc." : "Chưa có ảnh chứng từ."}</span>}
+                      : <span className="muted">{!coTienRa ? "Thanh toán xong mới đính ảnh." : tienMat ? "Chưa có ảnh phiếu chi — tiền mặt không bắt buộc." : "Chưa có ảnh chứng từ."}</span>}
                     {nhap.goAnh && <button type="button" className="btn btn-sm" onClick={() => setNhap((x) => ({ ...x, goAnh: undefined }))}>Giữ ảnh</button>}
                     {dinhAnhDuoc && nutChonAnh("Chọn ảnh…")}
                   </div>
@@ -482,24 +534,12 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
           )}
 
           <label className="inv-in-hop-o">
-            <span className="inv-in-hop-nhan">Ngày hóa đơn</span>
-            <input type="date" name="invoiceDate" value={ngay} min="2000-01-01" max="2100-12-31" disabled={!canEdit || !ghiDuoc}
-                   onChange={(e) => {
-                     const v = e.currentTarget.value, gioDo = !!e.currentTarget.validity?.badInput;
-                     batDauSua("invoiceDate");
-                     setNgayLoi(gioDo ? "do" : v && !laNgayHoaDon(v) ? "khoang" : "");
-                     setNhap((x) => ({ ...x, invoiceDate: v }));
-                   }} />
-            {ngayLoi === "do" && <span className="field-err">Ngày chưa đủ ngày / tháng / năm.</span>}
-            {ngayLoi === "khoang" && <span className="field-err">Ngày hóa đơn phải trong khoảng 01/01/2000 – 31/12/2100.</span>}
-          </label>
-          <label className="inv-in-hop-o">
             <span className="inv-in-hop-nhan">Ghi chú kế toán</span>
             <textarea name="accountingNote" rows={3} maxLength={GHI_CHU_TOI_DA} value={ghiChu} disabled={!canEdit || !ghiDuoc}
                       onChange={(e) => { const v = e.currentTarget.value; batDauSua("accountingNote"); setNhap((x) => ({ ...x, accountingNote: v })); }} />
             <span className="inv-in-hop-dem">{ghiChu.length}/{GHI_CHU_TOI_DA} · Enter xuống dòng · Ctrl+Enter lưu</span>
           </label>
-          {!canEdit && <p className="inv-in-hop-lydo">Bạn chưa có quyền sửa Ngày hóa đơn / Ghi chú kế toán — cần quyền “Sửa hóa đơn”.</p>}
+          {!canEdit && <p className="inv-in-hop-lydo">Bạn chưa có quyền sửa Ghi chú kế toán — cần quyền “Sửa hóa đơn”.</p>}
 
           {row.keToanCapNhatLuc && (
             <p className="inv-in-hop-meta">Cập nhật lần cuối {fmtDateTime(row.keToanCapNhatLuc)}{row.keToanCapNhatBoi ? ` · ${row.keToanCapNhatBoi}` : ""}</p>
@@ -507,7 +547,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
         </div>
         <div className="modal-foot">
           <button type="button" className="btn" onClick={() => void dong()} disabled={dangLuu}>Hủy</button>
-          <button type="button" className="btn btn-primary" onClick={() => void luu()} disabled={!luuDuoc}>{dangLuu ? "Đang lưu…" : "Lưu"}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void luu()} disabled={!luuDuoc}>{dangLuu ? "Đang lưu…" : guiLenh ? "Lưu & gửi duyệt" : "Lưu"}</button>
         </div>
       </div>
     </div>

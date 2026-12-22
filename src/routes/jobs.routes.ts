@@ -8,7 +8,7 @@ import type { Job } from "bullmq";
 import { getQueue, QUEUES, isQueueEnabled, xepViecCoHan } from "../queue.js";
 import { isStorageEnabled, getObjectStream } from "../storage.js";
 import { pipeline } from "node:stream/promises";
-import { can, canOnQuote, biLuocView, PERMISSIONS as P } from "../permissions.js";
+import { can, docDuocBaoGia, biLuocView, PERMISSIONS as P } from "../permissions.js";
 import { createLimiter } from "../rateLimit.js";
 
 const router = Router();
@@ -47,7 +47,7 @@ router.post(
       include: { members: { select: { userId: true, scopes: true } } },
     });
     if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
-    if (!canOnQuote(req.session, "read", quote)) {
+    if (!docDuocBaoGia(req.session, quote)) {
       return res.status(403).json({ error: "Bạn không có quyền xuất báo giá này" });
     }
     // Export capability gate (mirrors the synchronous /api/export route): a reader

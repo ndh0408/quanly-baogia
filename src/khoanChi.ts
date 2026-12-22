@@ -14,7 +14,7 @@
 import { randomUUID } from "node:crypto";
 import { extraTableSum } from "./quoteUtils.js";
 import { httpError } from "./httpError.js";
-import { laNgayLich } from "./vnTime.js";
+import { laNgayLich, homNayVN } from "./vnTime.js";
 
 /**
  * PHÍA của một hàng: "sheet" = Chi phí HCM + Phí khách hàng của MỌI trang (`QuoteSheet.extraTables`), "hn" = bảng Hà
@@ -67,6 +67,8 @@ export type KhoanChiNap = {
   /** Hóa đơn VAT hiện tại (InputInvoiceProof loai 'vat') — ĐỘC LẬP với đã chi. Vắng = chưa có (đọc từ nguồn cũ). */
   currentVatProofId?: number | null;
   invoiceDate: Date | string | null;
+  /** Các lần chi — đọc qua docLanChi. */
+  paymentParts?: unknown;
   accountingNote: string | null;
   rowSnapshot: unknown;
   legacySeed: unknown;
@@ -93,6 +95,104 @@ export type AnhChungTuNap = {
 /** Loại chứng từ của một ảnh / tệp trong InputInvoiceProof. */
 export type LoaiChungTu = "chi" | "vat";
 export const laLoaiVat = (loai: unknown) => loai === "vat";
+
+// ── LỆNH CHI TỪNG LẦN (chủ repo 2026-12-22 — luồng ở shared/lan-chi.ts) ─────────────────────────────────────────────
+/**
+ * MỘT LẦN CHI của khoản (lần 1, lần 2, … theo thứ tự mảng): kế toán ghi số tiền → chờ duyệt → người có invoice:input:approve
+ * đồng ý (`duyetLuc`) hoặc không (`tuChoiLuc` + lý do) → kế toán bấm Thanh toán (`chiLuc`). Dấu duyệt gắn với đúng SỐ TIỀN
+ * của lần đó: sửa số tiền là phải duyệt lại. `date` = ngày thanh toán (chưa trả thì là ngày dự kiến, được trống).
+ */
+export type LanChi = {
+  id: string; date: string | null; amount: number; method: HinhThucChi; note: string | null;
+  byId: number | null; byName: string | null; at: string | null;
+  duyetLuc: string | null; duyetById: number | null; duyetBoi: string | null;
+  tuChoiLuc: string | null; tuChoiBoi: string | null; tuChoiLyDo: string | null;
+  chiLuc: string | null; chiById: number | null; chiBoi: string | null;
+};
+/** Phần kế toán gửi lên cho một lần chi — dấu duyệt / dấu người ghi do MÁY CHỦ giữ, client không đặt được. */
+export type LanChiGui = { id?: string; date?: string | null; amount: number; method: HinhThucChi; note?: string | null; chi?: boolean };
+/** Trần số lần chi của một khoản — chỉ để chặn dữ liệu vô lý. */
+export const TRAN_LAN_CHI = 50;
+const CHUA_DUYET = { duyetLuc: null, duyetById: null, duyetBoi: null } as const;
+const CHUA_TU_CHOI = { tuChoiLuc: null, tuChoiBoi: null, tuChoiLyDo: null } as const;
+const CHUA_CHI = { chiLuc: null, chiById: null, chiBoi: null } as const;
+
+const soHoacNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
+/** Đọc cột Json `paymentParts` an toàn: phần tử hỏng bị bỏ, không ném lỗi. */
+export function docLanChi(v: unknown): LanChi[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x) => laObj(x) && typeof x.id === "string" && Number(x.amount) > 0).map((x: Record<string, any>) => ({
+    id: x.id, date: chu(x.date), amount: Number(x.amount), method: x.method === "tien-mat" ? "tien-mat" : "chuyen-khoan", note: chu(x.note),
+    byId: soHoacNull(x.byId), byName: chu(x.byName), at: isoHoacNull(x.at),
+    duyetLuc: isoHoacNull(x.duyetLuc), duyetById: soHoacNull(x.duyetById), duyetBoi: chu(x.duyetBoi),
+    tuChoiLuc: isoHoacNull(x.tuChoiLuc), tuChoiBoi: chu(x.tuChoiBoi), tuChoiLyDo: chu(x.tuChoiLyDo),
+    chiLuc: isoHoacNull(x.chiLuc), chiById: soHoacNull(x.chiById), chiBoi: chu(x.chiBoi),
+  }));
+}
+const cong = (ds: { amount: number }[]) => ds.reduce((t, d) => t + d.amount, 0);
+/** Tổng các lần ĐÃ CHI (tiền thật sự đã ra). */
+export const tongDaChiLan = (ds: LanChi[]): number => cong(ds.filter((d) => d.chiLuc));
+/** Khoản đã có TIỀN RA: đã chi đủ, hoặc mới chi vài lần — cả hai đều không được biến mất khỏi báo giá (KT-4). */
+export const daCoTienRa = (e: { paid?: boolean; paymentParts?: unknown } | null | undefined): boolean =>
+  !!e && (!!e.paid || docLanChi(e.paymentParts).some((d) => d.chiLuc));
+
+type NguoiGhi = { id: number | null; ten: string | null; luc: Date };
+/** Đóng dấu ĐÃ CHI cho một lần đã được duyệt; chưa có ngày thì lấy hôm nay (giờ VN). */
+const danhDauChi = (d: LanChi, n: NguoiGhi, method = d.method): LanChi => ({ ...d, method, date: d.date ?? homNayVN(n.luc).toISOString().slice(0, 10), chiLuc: n.luc.toISOString(), chiById: n.id, chiBoi: n.ten });
+/** Tích "Đã chi" cả khoản = mọi lần ĐÃ DUYỆT mà chưa trả đều thành đã chi. */
+export const chiMoiLanDaDuyet = (ds: LanChi[], n: NguoiGhi, method?: HinhThucChi): LanChi[] => ds.map((d) => (d.duyetLuc && !d.chiLuc ? danhDauChi(d, n, method) : d));
+/** Bỏ tích "Đã chi" cả khoản = gỡ dấu đã chi của mọi lần (lệnh duyệt vẫn còn). */
+export const boChiMoiLan = (ds: LanChi[]): LanChi[] => ds.map((d) => (d.chiLuc ? { ...d, ...CHUA_CHI } : d));
+
+/**
+ * GỘP danh sách kế toán gửi vào danh sách đang có, giữ dấu của máy chủ. Ném lỗi (không ghi gì) khi:
+ *   · bấm thanh toán một lần CHƯA được duyệt (kể cả vừa sửa số tiền — dấu cũ hết hiệu lực);
+ *   · xoá, hoặc sửa số tiền, của một lần ĐÃ CHI — phải bỏ đánh dấu đã chi trước, để tiền đã ra không đổi im lặng.
+ * Sửa bất kỳ ô nào của lần bị KHÔNG DUYỆT là gửi lại lệnh (về chờ duyệt).
+ */
+export function gopLanChi(cu: LanChi[], gui: LanChiGui[], nguoi: NguoiGhi, sinh: () => string = randomUUID): LanChi[] {
+  const theoId = new Map(cu.map((d) => [d.id, d]));
+  const thay = new Set<string>();
+  const sau = gui.map((g, i): LanChi => {
+    const ten = `Chi lần ${i + 1}`;
+    const c = g.id ? theoId.get(g.id) : undefined;
+    if (g.id && (!c || thay.has(g.id))) throw loiCoMa(409, "khoan-chi-da-doi", `${ten} vừa được sửa ở nơi khác — trang đã nạp lại, hãy kiểm rồi lưu lại.`);
+    const nhap = { date: g.date || null, amount: g.amount, method: g.method, note: chu(g.note) };
+    if (!c) {
+      if (g.chi) throw loiCoMa(409, "chua-duyet-tt", `${ten} chưa được duyệt — gửi lệnh trước, người duyệt đồng ý rồi mới bấm Thanh toán.`);
+      return { id: sinh(), ...nhap, byId: nguoi.id, byName: nguoi.ten, at: nguoi.luc.toISOString(), ...CHUA_DUYET, ...CHUA_TU_CHOI, ...CHUA_CHI };
+    }
+    thay.add(c.id);
+    const doiTien = c.amount !== g.amount;
+    const chi = g.chi ?? !!c.chiLuc;
+    if (doiTien && c.chiLuc) throw loiCoMa(409, "lan-chi-da-chi", `${ten} đã thanh toán — bỏ đánh dấu đã thanh toán, lưu lại rồi mới sửa số tiền.`);
+    let d: LanChi = { ...c, ...nhap };
+    if (doiTien) d = { ...d, ...CHUA_DUYET };
+    if (c.tuChoiLuc && (doiTien || c.date !== nhap.date || c.method !== nhap.method || c.note !== nhap.note)) d = { ...d, ...CHUA_TU_CHOI };
+    if (!chi) return c.chiLuc ? { ...d, ...CHUA_CHI } : d;
+    if (c.chiLuc) return d;
+    if (!d.duyetLuc) throw loiCoMa(409, "chua-duyet-tt", `${ten} chưa được duyệt chi — chờ người duyệt đồng ý rồi mới bấm Thanh toán.`);
+    return danhDauChi(d, nguoi);
+  });
+  const mat = cu.findIndex((d) => d.chiLuc && !thay.has(d.id));
+  if (mat >= 0) throw loiCoMa(409, "lan-chi-da-chi", `Chi lần ${mat + 1} đã thanh toán — không xoá được.`);
+  return sau;
+}
+
+export type QuyetDinhChi = "duyet" | "tu-choi" | "bo-duyet";
+/** Áp quyết định của người duyệt lên MỘT lần chi. Lần đã chi thì lệnh là chứng cứ của tiền đã ra: không đổi được nữa. */
+export function quyetLanChi(ds: LanChi[], p: { lanId: string; amount: number; quyet: QuyetDinhChi; lyDo?: string | null }, nguoi: NguoiGhi): LanChi[] {
+  const i = ds.findIndex((d) => d.id === p.lanId);
+  if (i < 0) throw loiCoMa(409, "khoan-chi-da-doi", "Lệnh chi này vừa bị kế toán xoá — đã nạp lại.");
+  const d = ds[i];
+  if (d.chiLuc) throw loiCoMa(409, "lan-chi-da-chi", `Chi lần ${i + 1} đã thanh toán — không đổi quyết định được.`);
+  if (d.amount !== p.amount) throw loiCoMa(409, "tien-doi", `Chi lần ${i + 1} vừa đổi số tiền thành ${new Intl.NumberFormat("vi-VN").format(d.amount)} — xem lại rồi duyệt.`);
+  const luc = nguoi.luc.toISOString();
+  const dau = p.quyet === "duyet" ? { ...CHUA_TU_CHOI, duyetLuc: luc, duyetById: nguoi.id, duyetBoi: nguoi.ten }
+    : p.quyet === "tu-choi" ? { ...CHUA_DUYET, tuChoiLuc: luc, tuChoiBoi: nguoi.ten, tuChoiLyDo: chu(p.lyDo) }
+    : { ...CHUA_DUYET, ...CHUA_TU_CHOI };
+  return ds.map((x, j) => (j === i ? { ...x, ...dau } : x));
+}
 
 const LOAI_SHEET = new Set(["hcm", "khach"]);
 const CAU_TRUC = new Set(["section", "subsection", "info"]);
@@ -176,12 +276,13 @@ export function trangThaiHieuLuc(entry?: Pick<KhoanChiNap, "paid" | "paidAt" | "
 }
 
 /** Tập `rid` ĐANG hiệu lực "đã chi" của một phía (bảng ĐỌC TỪ CSDL + khoản của báo giá). */
-export function tapDaChi(side: string, tables: unknown, khoan: Map<string, Pick<KhoanChiNap, "paid" | "paidAt" | "paidById" | "paidByName" | "currentProofId">>): Set<string> {
+export function tapDaChi(side: string, tables: unknown, khoan: Map<string, Pick<KhoanChiNap, "paid" | "paidAt" | "paidById" | "paidByName" | "currentProofId" | "paymentParts">>): Set<string> {
   const out = new Set<string>();
   for (const { it } of hangCuaPhia(side, tables)) {
     const rid = chu(it.rid);
     if (!rid) continue;
-    if (trangThaiHieuLuc(khoan.get(khoaKhoanChi(side, rid)), it).paid) out.add(rid);
+    const e = khoan.get(khoaKhoanChi(side, rid));
+    if (trangThaiHieuLuc(e, it).paid || daCoTienRa(e)) out.add(rid);   // mới chi vài lần cũng là tiền đã ra
   }
   return out;
 }
@@ -216,18 +317,18 @@ export function hangDaChiBiMat(side: string, truoc: unknown, sau: unknown, daChi
  * tự hiển thị), các bản sau vẫn có thể mang cờ "đã trả" JSON cũ của riêng chúng — xét cả chúng, nếu không báo giá còn
  * hàng đã trả vẫn xoá mềm được. Hàng thiếu rid mang cờ cũ cũng tính.
  */
-export function tenHangDaChi(side: string, tables: unknown, khoan: Map<string, Pick<KhoanChiNap, "side" | "rid" | "paid" | "paidAt" | "paidById" | "paidByName" | "currentProofId" | "rowSnapshot">>): string[] {
+export function tenHangDaChi(side: string, tables: unknown, khoan: Map<string, Pick<KhoanChiNap, "side" | "rid" | "paid" | "paidAt" | "paidById" | "paidByName" | "currentProofId" | "rowSnapshot" | "paymentParts">>): string[] {
   const out: string[] = [];
   const thay = new Set<string>();
   for (const { it, ten } of hangCuaPhia(side, tables)) {
     const rid = chu(it.rid);
     const dau = !!rid && !thay.has(rid);
     if (rid) thay.add(rid);
-    const tt = dau ? trangThaiHieuLuc(khoan.get(khoaKhoanChi(side, rid!)), it) : trangThaiHieuLuc(undefined, it);
-    if (tt.paid) out.push(ten || "(không tên)");
+    const e = dau ? khoan.get(khoaKhoanChi(side, rid!)) : undefined;
+    if (trangThaiHieuLuc(e, it).paid || daCoTienRa(e)) out.push(ten || "(không tên)");
   }
   for (const e of khoan.values()) {
-    if (e.side === side && e.paid && !thay.has(e.rid)) out.push(docAnhChup(e.rowSnapshot)?.name || "(không tên)");
+    if (e.side === side && daCoTienRa(e) && !thay.has(e.rid)) out.push(docAnhChup(e.rowSnapshot)?.name || "(không tên)");
   }
   return out;
 }
@@ -575,6 +676,9 @@ export type KhoanChiDto = {
   /** Đã chi mà số tiền hiện tại khác số lúc tích — "Số tiền đã đổi sau khi chi". */
   tienDoi: boolean;
   invoiceDate: string | null;
+  /** Các lần chi (rỗng = chưa có lệnh nào, hoặc khoản chi từ trước 2026-12-22) + tổng các lần ĐÃ chi. */
+  paymentParts: LanChi[];
+  daChiLan: number;
   accountingNote: string | null;
   keToanCapNhatLuc: string | null;
   keToanCapNhatBoi: string | null;
@@ -600,6 +704,7 @@ export function dtoKhoanChi(p: {
   const { quoteId, side, rid, entry } = p;
   const tt = trangThaiHieuLuc(entry, p.itJson);
   const paidAmount = entry ? tienLucChi(entry) : null;
+  const lanChi = docLanChi(entry?.paymentParts);
   const vatId = entry?.currentVatProofId ?? null;
   const vat = vatId != null ? (p.anh ?? []).find((a) => a.id === vatId) : undefined;
   return {
@@ -633,6 +738,8 @@ export function dtoKhoanChi(p: {
     paidAmount,
     tienDoi: tt.paid && paidAmount != null && p.tienHienTai != null && paidAmount !== p.tienHienTai,
     invoiceDate: entry ? ngayRaChuoi(entry.invoiceDate) : null,
+    paymentParts: lanChi,
+    daChiLan: tongDaChiLan(lanChi),
     accountingNote: entry?.accountingNote ?? null,
     keToanCapNhatLuc: entry ? isoHoacNull(entry.updatedAt) : null,
     keToanCapNhatBoi: entry?.updatedByName ?? null,

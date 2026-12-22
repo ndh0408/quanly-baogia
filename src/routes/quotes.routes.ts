@@ -12,6 +12,7 @@ import {
   QuoteListNoteSchema,
   QuoteFacetsQuerySchema,
   KhoanChiParams,
+  DuyetChiSchema,
   KhoanChiSchema,
 } from "../validators.js";
 import { requirePermission, requireAnyPermission, can, PERMISSIONS as P } from "../permissions.js";
@@ -44,7 +45,7 @@ import {
   duplicateQuote,
 } from "../services/quoteService.js";
 import { assignHn, saveHn, submitHn, reviewHn } from "../hnWorkflow.js";
-import { ghiKhoanChi, docAnhKhoanChi, phuKeToanBanTrinhBay, daChiCuaBaoGia, docChungTuNoiBo } from "../services/inputInvoiceService.js";
+import { ghiKhoanChi, duyetChi, docAnhKhoanChi, phuKeToanBanTrinhBay, daChiCuaBaoGia, docChungTuNoiBo } from "../services/inputInvoiceService.js";
 import { setInvoiceSplit, setInvoiceRedo } from "../services/invoiceSplitService.js";
 
 const router = Router();
@@ -129,8 +130,16 @@ router.get(
 // Cổng: invoice:page (cùng trang Hoá đơn đầu ra). Đặt TRƯỚC "/:id" để không bị nuốt vào param.
 router.get(
   "/input-invoices",
-  requirePermission(P.INVOICE_PAGE),
+  requireAnyPermission(P.INVOICE_PAGE, P.INVOICE_INPUT_APPROVE),
   asyncHandler(async (req: Request, res: Response) => res.json(await listInputInvoices(req)))
+);
+// DUYỆT CHI (2026-12-22) — người có invoice:input:approve duyệt / bỏ duyệt MỘT hoặc NHIỀU khoản cho kế toán trả tiền. Mỗi
+// khoản một transaction: khoản lỗi (vừa đổi tiền, vừa bỏ duyệt…) trả về ở `loi`, các khoản khác vẫn ghi.
+router.put(
+  "/input-invoices/duyet-chi",
+  requirePermission(P.INVOICE_INPUT_APPROVE),
+  validate({ body: DuyetChiSchema }),
+  asyncHandler(async (req: Request, res: Response) => res.json(await duyetChi(req)))
 );
 // KHOẢN CHI của một hàng (chủ repo 2026-10-06): tích ĐÃ CHI + ảnh chứng từ (invoice:input:pay), Ngày hóa đơn + Ghi
 // chú kế toán (invoice:edit) — quyền kiểm THEO TỪNG TRƯỜNG trong service. Định vị bằng (báo giá, phía, rid), không

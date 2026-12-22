@@ -454,9 +454,11 @@ export function QuoteEditorPage({ me, quoteId, isNew }: { me: Me; quoteId?: numb
     };
   }, []);
 
+  const docBaoGia = me.permissions.includes("quote:read:own") || me.permissions.includes("quote:read:all");
+  const veDanhSach = docBaoGia ? "#/list" : "#/invoices-in";   // kế toán không có trang Danh sách báo giá
   // PRESENCE: báo "tôi đang mở báo giá này" + nghe ai khác đang sửa → hiện banner. Chỉ báo giá ĐÃ LƯU.
   useEffect(() => {
-    if (isNew || !quoteId) return;
+    if (isNew || !quoteId || !docBaoGia) return;   // người chỉ XEM báo giá đã chốt (kế toán) không tham gia "ai đang sửa" — máy chủ 403
     let alive = true;
     const sync = (list: { id: number; name: string }[]) => { if (alive) setOthersEditing(list.filter((u) => u.id !== me.id)); };
     api.presence(quoteId, "open").then((r) => sync(r.editing)).catch(() => { /* presence không critical */ });
@@ -472,7 +474,7 @@ export function QuoteEditorPage({ me, quoteId, isNew }: { me: Me; quoteId?: numb
       window.removeEventListener("realtime:presence", onPresence);
       api.presence(quoteId, "close").catch(() => {});
     };
-  }, [quoteId, isNew, me.id]);
+  }, [quoteId, isNew, me.id, docBaoGia]);
 
   // `|| RONG` chứ không phải `|| []`: `_templates` là cache MỨC MODULE nên khi đã tải xong nó vốn
   // giữ nguyên identity, nhưng nhánh CHƯA tải thì `[]` đẻ mảng mới mỗi lần render và phá mọi
@@ -697,7 +699,7 @@ export function QuoteEditorPage({ me, quoteId, isNew }: { me: Me; quoteId?: numb
      
   }, [templates]);
 
-  if (err) return <div className="err" style={{ margin: 24 }}>⚠ {err} <a href="#/list" className="btn btn-sm">Về danh sách</a></div>;
+  if (err) return <div className="err" style={{ margin: 24 }}>⚠ {err} <a href={veDanhSach} className="btn btn-sm">{docBaoGia ? "Về danh sách" : "Về Hóa đơn đầu vào"}</a></div>;
   if (!ready || !qRef.current) return <div className="skeleton-wrap" style={{ padding: 24 }}>{Array.from({ length: 6 }).map((_, i) => <div className="skeleton-row" key={i} />)}</div>;
 
   const q = qRef.current as QuoteFull & { _activeSheet: number };
@@ -756,7 +758,7 @@ export function QuoteEditorPage({ me, quoteId, isNew }: { me: Me; quoteId?: numb
       (window as WinDirty).__editorDirty = false;
       window.dispatchEvent(new Event("editor:discard"));   // FE-12: bỏ thì xoá luôn bản nháp
     }
-    location.hash = "#/list";
+    location.hash = veDanhSach;
   };
 
   // ── field setters ──────────────────────────────────────────────────────────
@@ -1694,7 +1696,7 @@ Lý do (không bắt buộc):`,
               <AnchoredPanel anchorRef={moreBtnRef} open={moreOpen} onClose={dongMenu} align="right" className="kebab-menu" role="menu" label="Thêm thao tác">
                 <button role="menuitem" disabled={!!dangTai} onClick={() => { setMoreOpen(false); exportFile("xlsx"); }}>{dangTai === "xlsx" ? "Đang tạo Excel…" : "Tải Excel gửi khách"}</button>
                 <button role="menuitem" disabled={!!dangTai} onClick={() => { setMoreOpen(false); exportFile("pdf"); }}>{dangTai === "pdf" ? "Đang tạo PDF…" : "Tải PDF gửi khách"}</button>
-                <button role="menuitem" onClick={async () => { setMoreOpen(false); try { const r = await api.quoteVersions(q.id); setVersions(r.data); } catch (ex) { toast(errText(ex), "error"); } }}>Lịch sử phiên bản</button>
+                {docBaoGia && <button role="menuitem" onClick={async () => { setMoreOpen(false); try { const r = await api.quoteVersions(q.id); setVersions(r.data); } catch (ex) { toast(errText(ex), "error"); } }}>Lịch sử phiên bản</button>}
                 {(hasPerm("quote:update:all") || q.createdById === me.id) && <button role="menuitem" onClick={() => { setMoreOpen(false); setMembersOpen(true); }}>Thành viên phụ trách</button>}
               </AnchoredPanel>
             </div>

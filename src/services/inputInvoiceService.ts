@@ -18,10 +18,13 @@
 import type { Request } from "express";
 import { Prisma } from "@prisma/client";
 import { prisma, type TxClient } from "../db.js";
-import { can, canOnQuote, quoteScopesFor, PERMISSIONS as P } from "../permissions.js";
+import { can, docDuocBaoGia, quoteScopesFor, resolveUserPermissions, PERMISSIONS as P } from "../permissions.js";
 import { httpError } from "../httpError.js";
 import { audit } from "../audit.js";
 import { emitChange } from "../sse.js";
+import { notify } from "../notifications.js";
+import { tongPhaiTra, trangThaiLan } from "../../shared/lan-chi.js";
+import { VAT_MAC_DINH } from "../../shared/thue-chi.js";
 import { decodeDataUrl, sniffImage, sha256, MAX_PROOF_BYTES } from "../paymentProof.js";
 import { PAYMENT_PROOF_DATA_URL_RE } from "../validators.js";
 import { bangNoiBoTheoSheet, bangHnTheoBaoGia } from "../bangNoiBoSql.js";
@@ -52,6 +55,16 @@ import {
   type LoaiChungTu,
   hinhThucHieuLuc,
   type HinhThucChi,
+  docAnhChup,
+  docLanChi,
+  gopLanChi,
+  tongDaChiLan,
+  chiMoiLanDaDuyet,
+  boChiMoiLan,
+  quyetLanChi,
+  type LanChi,
+  type LanChiGui,
+  type QuyetDinhChi,
 } from "../khoanChi.js";
 
 /** Trần số ảnh MỘT khoản giữ được (kể cả ảnh đã rút) — ảnh chỉ thêm, nên phải có trần. */
@@ -67,6 +80,7 @@ const CHON_KHOAN = chonKhoanChi({
   id: true, quoteId: true, side: true, rid: true,
   paid: true, paidAt: true, paidById: true, paidByName: true, paidMethod: true, paidSnapshot: true,
   currentProofId: true, currentVatProofId: true, invoiceDate: true, accountingNote: true,
+  paymentParts: true,
   rowSnapshot: true, legacySeed: true, source: true, version: true,
   updatedAt: true, updatedByName: true,
 });
@@ -171,15 +185,15 @@ export async function daChiCuaBaoGia(req: Request): Promise<{
  * presentQuoteForAccountHn) chỉ phía "hn"; mọi người đọc được báo giá khác thấy cả hai phía (presentQuote /
  * presentQuoteForInternal đều trả bảng nội bộ + bảng HN). Báo giá đã xoá mềm: 404 (extension lọc `deletedAt`).
  */
-type BaoGiaQuyen = { id: number; createdById: number; members: { userId: number; scopes: string[] }[] };
+type BaoGiaQuyen = { id: number; status: string; createdById: number; members: { userId: number; scopes: string[] }[] };
 const docBaoGiaQuyen = (id: number) =>
-  prisma.quote.findFirst({ where: { id }, select: { id: true, createdById: true, members: { select: { userId: true, scopes: true } } } }) as Promise<BaoGiaQuyen | null>;
+  prisma.quote.findFirst({ where: { id }, select: { id: true, status: true, createdById: true, members: { select: { userId: true, scopes: true } } } }) as Promise<BaoGiaQuyen | null>;
 
 async function kiemXemBangNoiBo(req: Request): Promise<{ id: number; phia: PhiaKhoanChi[]; q: BaoGiaQuyen }> {
   const id = Number(req.params.id);
   const q = await docBaoGiaQuyen(id);
   if (!q) throw httpError(404, "Không tìm thấy báo giá");
-  if (!canOnQuote(req.session, "read", q)) throw httpError(403, "Bạn không có quyền xem báo giá này");
+  if (!docDuocBaoGia(req.session, q)) throw httpError(403, "Bạn không có quyền xem báo giá này");
   return { id, phia: can(req.session, P.QUOTE_HN_FILL) ? ["hn"] : ["sheet", "hn"], q };
 }
 
@@ -223,6 +237,7 @@ type ThanKhoanChi = {
   paidProof?: string | null;
   vatProof?: string | null;
   invoiceDate?: string | null;
+  paymentParts?: LanChiGui[];
   accountingNote?: string | null;
 };
 
@@ -369,6 +384,7 @@ function nhatKyKhoan(e: KhoanChiNap | null, ten: string, sha: string | null, ngu
         paidByName: e.paidByName ?? null, paidMethod: hinhThucHieuLuc(e.paid, e.paidMethod), proofId: e.currentProofId ?? null, proofSha256: sha,
         vatProofId: e.currentVatProofId ?? null, vatProofSha256: vatSha,
         invoiceDate: ngayRaChuoi(e.invoiceDate), accountingNote: e.accountingNote ?? null, nguon,
+        lanChi: docLanChi(e.paymentParts).map((d, i) => ({ lan: i + 1, soTien: d.amount, ngay: d.date, hinhThuc: d.method, duyetBoi: d.duyetBoi, khongDuyetBoi: d.tuChoiBoi, daChi: !!d.chiLuc })),
       }
     : null;
 }
@@ -376,6 +392,65 @@ function nhatKyKhoan(e: KhoanChiNap | null, ten: string, sha: string | null, ngu
 async function shaCua(db: Pick<TxClient, "inputInvoiceProof">, id: number | null | undefined) {
   if (id == null) return null;
   return (await db.inputInvoiceProof.findFirst({ where: { id }, select: { sha256: true } }))?.sha256 ?? null;
+}
+
+const fmtTien = (n: number) => new Intl.NumberFormat("vi-VN").format(n);
+
+/**
+ * MỞ một khoản để ghi, TRONG transaction: khoá báo giá (FOR SHARE), định vị hàng, gieo khoản nếu chưa có, khoá khoản (FOR
+ * UPDATE) rồi so mốc `baseVersion`. Dùng chung cho kế toán ghi khoản (ghiKhoanChi) và người duyệt chi (duyetChi) — hai đường
+ * phải xếp hàng trên CÙNG một khoá, nếu không dấu duyệt và số tiền có thể lệch nhau.
+ */
+async function moKhoanDeGhi(tx: TxClient, p: { quoteId: number; side: PhiaKhoanChi; rid: string; baseVersion: number; dsMau: MauBangNoiBo[]; uid: number | null; toi: string | null }) {
+  const { quoteId, side, rid, dsMau, uid, toi } = p;
+  // (3) Quote FOR SHARE: chặn báo giá bị xoá / Lưu (Quote FOR UPDATE) chen giữa lúc đọc hàng và lúc ghi khoản,
+  // nhưng không chặn kế toán khác (FOR SHARE tương thích nhau). SQL thô: không qua extension, không phát SSE.
+  const [q] = await tx.$queryRaw<{ id: number; deletedAt: Date | null; hnStatus: string | null; companyId: number; vatPercent: unknown }[]>`
+    SELECT id, "deletedAt", "hnStatus", "companyId", "vatPercent" FROM "Quote" WHERE id = ${quoteId} FOR SHARE`;
+  if (!q) throw loiCoMa(404, "khong-thay-bao-gia", "Không tìm thấy báo giá");
+  if (q.deletedAt) throw loiCoMa(409, "bao-gia-da-xoa", "Báo giá này đã bị xoá — khoản chi của nó chỉ còn để xem.");
+
+  const bang = await bangCuaPhia(tx, quoteId, side);
+  const khop = [...hangCuaPhia(side, bang)].filter((h) => typeof h.it.rid === "string" && h.it.rid.trim() === rid);
+  if (khop.length > 1) {
+    throw loiCoMa(409, "hang-trung-ma", "Có hai dòng cùng mã nội bộ trong báo giá này — nhờ người soạn mở báo giá và bấm Lưu một lần (máy tự tách mã), rồi thử lại.");
+  }
+  const hang = khop[0] ?? null;
+  // Hàng thuộc TẬP TRANG: đã duyệt theo hàng — Chi phí HCM / Phí KH qua `approved`; Hà Nội qua trạng thái hàng (hàng
+  // cũ chưa có trạng thái riêng suy từ CẢ PHẦN đã duyệt — src/hnDuyetHang.ts).
+  const duDieuKien = !!hang && (side === "hn" ? daDuyetHangHn(hang.it, q) : hang.it.approved === true);
+  const coNgay = hang ? bangNoiBoCoNgay(hang.t, q.companyId, dsMau) : false;
+  const coCa = hang ? bangNoiBoCoCa(hang.t, q.companyId, dsMau) : false;   // Số Ca (mẫu CINETOUR)
+
+  const [daCo] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "InputInvoiceEntry" WHERE "quoteId" = ${quoteId} AND side = ${side} AND rid = ${rid}`;
+  if (!hang && !daCo) throw loiCoMa(404, "khong-thay-hang", "Không tìm thấy dòng này trong báo giá (có thể vừa bị xoá hoặc đổi) — hãy tải lại trang.");
+  // Ghi lên hàng NGOÀI tập trang chỉ khi hàng đó đã có dữ liệu kế toán (khoản, hoặc cờ / ảnh JSON cũ): kế toán vẫn
+  // phải bỏ tích / sửa ghi chú được sau khi người duyệt bỏ duyệt — nhưng không mở khoản mới cho hàng chưa duyệt.
+  if (hang && !duDieuKien && !daCo && !coDauVetJsonCu(hang.it)) {
+    throw loiCoMa(409, "hang-chua-duyet", side === "hn" ? "Dòng Hà Nội này chưa được duyệt nên chưa là khoản chi." : "Dòng này chưa được duyệt nên chưa là khoản chi.");
+  }
+
+  // (4) Chưa có khoản → gieo (từ cờ JSON cũ nếu có). Hai người cùng gieo: ON CONFLICT DO NOTHING, rồi xếp hàng ở (5).
+  let nguonTruoc = "bang";
+  if (!daCo) {
+    const g = await gieoKhoan(tx, { quoteId, side, rid, hang, coNgay, coCa, nguon: "trang", actorId: uid, actorName: toi });
+    // Nhật ký "trước": khoản vừa gieo từ cờ JSON cũ = nguồn json-cu; gieo trắng (chưa có dữ liệu kế toán nào) = khong.
+    if (g.taoMoi) nguonTruoc = coDauVetJsonCu(hang?.it) ? "json-cu" : "khong";
+  }
+
+  // (5) Khoá ĐÚNG khoản này rồi mới so mốc — hai kế toán cùng một khoản xếp hàng ở đây, người sau 409.
+  const [e] = await tx.$queryRaw<KhoanChiNap[]>`
+    SELECT id, "quoteId", side, rid, paid, "paidAt", "paidById", "paidByName", "paidMethod", "paidSnapshot", "currentProofId", "currentVatProofId", "invoiceDate", "paymentParts",
+           "accountingNote", "rowSnapshot", "legacySeed", source, version, "updatedAt", "updatedByName"
+      FROM "InputInvoiceEntry" WHERE "quoteId" = ${quoteId} AND side = ${side} AND rid = ${rid} FOR UPDATE`;
+  if (!e) throw httpError(500, "Không đọc được khoản chi vừa tạo");
+  if (e.version !== p.baseVersion) {
+    throw loiCoMa(409, "khoan-chi-da-doi", "Kế toán khác vừa sửa khoản này — trang đã nạp lại, phần bạn đang nhập vẫn giữ. Kiểm lại rồi bấm Lưu lần nữa.");
+  }
+  const tien = hang ? chupHang(hang, coNgay, side, coCa).amount : null;
+  /** Tổng phải trả (gồm VAT nếu chứng từ VAT) — mẫu số của "đã chi / tổng". */
+  const phaiTra = tien == null ? null : tongPhaiTra(tien, hang!.it.chungTu, q.vatPercent == null ? VAT_MAC_DINH : Number(q.vatPercent));
+  return { hang, duDieuKien, coNgay, coCa, e, nguonTruoc, tien, phaiTra };
 }
 
 export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
@@ -389,7 +464,7 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
 
   // (1) QUYỀN THEO TỪNG TRƯỜNG — như updateSheetInvoice: thiếu quyền của BẤT KỲ trường nào là 403 và không ghi gì.
   // HĐ VAT và HÌNH THỨC CHI cùng nhóm quyền với ảnh ủy nhiệm chi (invoice:input:pay) — cùng người cầm chứng từ tiền.
-  const chamTien = b.paid !== undefined || b.paidMethod !== undefined || b.paidProof !== undefined || b.vatProof !== undefined;
+  const chamTien = b.paid !== undefined || b.paidMethod !== undefined || b.paidProof !== undefined || b.vatProof !== undefined || b.paymentParts !== undefined;
   const chamSua = b.invoiceDate !== undefined || b.accountingNote !== undefined;
   if (chamTien && !can(s, P.INVOICE_INPUT_PAY)) {
     throw httpError(403, "Bạn không có quyền đánh dấu ĐÃ CHI / ảnh chứng từ / hóa đơn VAT — nhờ quản trị cấp quyền 'Hóa đơn đầu vào: tích ĐÃ CHI + ảnh chứng từ'.");
@@ -403,56 +478,23 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
   const uid = s.userId ?? null;
 
   const kq = await prisma.$transaction(async (tx) => {
-    // (3) Quote FOR SHARE: chặn báo giá bị xoá / Lưu (Quote FOR UPDATE) chen giữa lúc đọc hàng và lúc ghi khoản,
-    // nhưng không chặn kế toán khác (FOR SHARE tương thích nhau). SQL thô: không qua extension, không phát SSE.
-    const [q] = await tx.$queryRaw<{ id: number; deletedAt: Date | null; hnStatus: string | null; companyId: number }[]>`
-      SELECT id, "deletedAt", "hnStatus", "companyId" FROM "Quote" WHERE id = ${quoteId} FOR SHARE`;
-    if (!q) throw loiCoMa(404, "khong-thay-bao-gia", "Không tìm thấy báo giá");
-    if (q.deletedAt) throw loiCoMa(409, "bao-gia-da-xoa", "Báo giá này đã bị xoá — khoản chi của nó chỉ còn để xem.");
-
-    const bang = await bangCuaPhia(tx, quoteId, side);
-    const khop = [...hangCuaPhia(side, bang)].filter((h) => typeof h.it.rid === "string" && h.it.rid.trim() === rid);
-    if (khop.length > 1) {
-      throw loiCoMa(409, "hang-trung-ma", "Có hai dòng cùng mã nội bộ trong báo giá này — nhờ người soạn mở báo giá và bấm Lưu một lần (máy tự tách mã), rồi thử lại.");
-    }
-    const hang = khop[0] ?? null;
-    // Hàng thuộc TẬP TRANG: đã duyệt theo hàng — Chi phí HCM / Phí KH qua `approved`; Hà Nội qua trạng thái hàng (hàng
-    // cũ chưa có trạng thái riêng suy từ CẢ PHẦN đã duyệt — src/hnDuyetHang.ts).
-    const duDieuKien = !!hang && (side === "hn" ? daDuyetHangHn(hang.it, q) : hang.it.approved === true);
-    const coNgay = hang ? bangNoiBoCoNgay(hang.t, q.companyId, dsMau as MauBangNoiBo[]) : false;
-    const coCa = hang ? bangNoiBoCoCa(hang.t, q.companyId, dsMau as MauBangNoiBo[]) : false;   // Số Ca (mẫu CINETOUR)
-
-    const [daCo] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "InputInvoiceEntry" WHERE "quoteId" = ${quoteId} AND side = ${side} AND rid = ${rid}`;
-    if (!hang && !daCo) throw loiCoMa(404, "khong-thay-hang", "Không tìm thấy dòng này trong báo giá (có thể vừa bị xoá hoặc đổi) — hãy tải lại trang.");
-    // Ghi lên hàng NGOÀI tập trang chỉ khi hàng đó đã có dữ liệu kế toán (khoản, hoặc cờ / ảnh JSON cũ): kế toán vẫn
-    // phải bỏ tích / sửa ghi chú được sau khi người duyệt bỏ duyệt — nhưng không mở khoản mới cho hàng chưa duyệt.
-    if (hang && !duDieuKien && !daCo && !coDauVetJsonCu(hang.it)) {
-      throw loiCoMa(409, "hang-chua-duyet", side === "hn" ? "Dòng Hà Nội này chưa được duyệt nên chưa là khoản chi." : "Dòng này chưa được duyệt nên chưa là khoản chi.");
-    }
-
-    // (4) Chưa có khoản → gieo (từ cờ JSON cũ nếu có). Hai người cùng gieo: ON CONFLICT DO NOTHING, rồi xếp hàng ở (5).
-    let nguonTruoc = "bang";
-    if (!daCo) {
-      const g = await gieoKhoan(tx, { quoteId, side, rid, hang, coNgay, coCa, nguon: "trang", actorId: uid, actorName: toi });
-      // Nhật ký "trước": khoản vừa gieo từ cờ JSON cũ = nguồn json-cu; gieo trắng (chưa có dữ liệu kế toán nào) = khong.
-      if (g.taoMoi) nguonTruoc = coDauVetJsonCu(hang?.it) ? "json-cu" : "khong";
-    }
-
-    // (5) Khoá ĐÚNG khoản này rồi mới so mốc — hai kế toán cùng một khoản xếp hàng ở đây, người sau 409.
-    const [e] = await tx.$queryRaw<KhoanChiNap[]>`
-      SELECT id, "quoteId", side, rid, paid, "paidAt", "paidById", "paidByName", "paidMethod", "paidSnapshot", "currentProofId", "currentVatProofId", "invoiceDate",
-             "accountingNote", "rowSnapshot", "legacySeed", source, version, "updatedAt", "updatedByName"
-        FROM "InputInvoiceEntry" WHERE "quoteId" = ${quoteId} AND side = ${side} AND rid = ${rid} FOR UPDATE`;
-    if (!e) throw httpError(500, "Không đọc được khoản chi vừa tạo");
-    if (e.version !== b.baseVersion) {
-      throw loiCoMa(409, "khoan-chi-da-doi", "Kế toán khác vừa sửa khoản này — trang đã nạp lại, phần bạn đang nhập vẫn giữ. Kiểm lại rồi bấm Lưu lần nữa.");
-    }
+    const { hang, duDieuKien, coNgay, coCa, e, nguonTruoc, tien, phaiTra } = await moKhoanDeGhi(tx, { quoteId, side, rid, baseVersion: b.baseVersion, dsMau: dsMau as MauBangNoiBo[], uid, toi });
     const ten = hang?.ten || (e.rowSnapshot && typeof e.rowSnapshot === "object" ? String((e.rowSnapshot as any).name ?? "") : "");
     const truoc = nhatKyKhoan(e, ten, await shaCua(tx, e.currentProofId), nguonTruoc, await shaCua(tx, e.currentVatProofId));
 
     // (6) Áp thay đổi.
     const now = new Date();
     const data: Prisma.InputInvoiceEntryUpdateInput = {};
+    // LỆNH CHI TỪNG LẦN: gộp trước mọi bước khác — "Đã chi" của cả khoản suy từ danh sách SAU khi gộp.
+    const nguoi = { id: uid, ten: toi, luc: now };
+    const lanCu = docLanChi(e.paymentParts);
+    let lanSau = b.paymentParts ? gopLanChi(lanCu, b.paymentParts, nguoi) : lanCu;
+    if (b.paymentParts) {
+      if (e.paid && !lanCu.length && lanSau.length) throw loiCoMa(409, "khoan-da-chi", "Khoản này đã chi xong từ trước — bỏ tích Đã chi rồi mới lập lệnh chi từng lần.");
+      const coMoi = lanSau.some((d) => { const c = lanCu.find((x) => x.id === d.id); return !c || c.amount !== d.amount || (!c.chiLuc && !!d.chiLuc); });
+      if (coMoi && !hang) throw loiCoMa(409, "hang-khong-con", "Dòng này không còn trong báo giá — không ghi thêm lần chi được nữa.");
+      if (coMoi && !duDieuKien) throw loiCoMa(409, "hang-chua-duyet", "Dòng này chưa được account duyệt — chưa ghi lần chi được.");
+    }
     let paidSau = e.paid;
     let proofSau = e.currentProofId;
     let doiTich = false;
@@ -468,10 +510,18 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
       if (!hang) throw loiCoMa(409, "hang-khong-con", "Dòng này không còn trong báo giá — không đánh dấu đã chi được nữa.");
       if (!e.paid) {
         if (!duDieuKien) throw loiCoMa(409, "hang-chua-duyet", side === "hn" ? "Phần Hà Nội của báo giá này chưa được duyệt — chưa đánh dấu đã chi được." : "Dòng này chưa được duyệt — chưa đánh dấu đã chi được.");
+        // Chưa có lệnh duyệt đủ tiền thì chưa trả được. Đủ (tính cả lần đã trả) → tích cả khoản = trả nốt mọi lần đã duyệt.
+        const duocDuyet = lanSau.reduce((t, d) => t + (d.duyetLuc ? d.amount : 0), 0);
+        if (!lanSau.some((d) => d.duyetLuc) || duocDuyet < (tien ?? 0)) {
+          throw loiCoMa(409, "chua-duyet-tt", `Mới được duyệt chi ${fmtTien(duocDuyet)} / ${fmtTien(tien ?? 0)} — nhập số tiền ở phần Các lần chi, người duyệt đồng ý rồi mới thanh toán được.`);
+        }
+        lanSau = chiMoiLanDaDuyet(lanSau, nguoi, b.paidMethod);
         // Hình thức vắng (bundle cũ còn mở trong tab) → NULL = chuyển khoản, đúng nghĩa của bundle đó.
-        Object.assign(data, { paid: true, paidAt: now, paidById: uid, paidByName: toi, paidMethod: b.paidMethod ?? null });
+        Object.assign(data, { paid: true, paidAt: now, paidById: uid, paidByName: toi, paidMethod: b.paidMethod ?? (lanSau.filter((d) => d.chiLuc).at(-1)?.method === "tien-mat" ? "tien-mat" : null) });
         paidSau = true;
         doiTich = true;
+      } else if (lanSau.length && tongDaChiLan(lanSau) < (tien ?? 0)) {
+        throw loiCoMa(409, "chua-chi-du", `Đã chi ${fmtTien(tongDaChiLan(lanSau))} / ${fmtTien(tien ?? 0)} — thêm lần chi cho phần còn thiếu.`);
       }
       // Tích mới, hoặc tích lại khoản đã chi = "xác nhận số tiền hiện tại": chụp lại hàng làm bằng chứng số đã chi.
       data.paidSnapshot = chupHang(hang, coNgay, side, coCa) as Prisma.InputJsonValue;
@@ -481,7 +531,25 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
       proofSau = null;
       paidSau = false;
       doiTich = true;
+      lanSau = boChiMoiLan(lanSau);
+    } else if (b.paymentParts && b.paid === undefined && lanSau.length) {
+      // "Đã chi" cả khoản SUY TỪ các lần: trả đủ tổng phải trả → đóng khoản; đang đóng mà tiền đã chi tụt dưới thành tiền
+      // (bỏ dấu một lần) → mở lại. Ảnh chứng từ giữ nguyên khi còn lần nào đã trả.
+      const daChi = tongDaChiLan(lanSau);
+      if (!e.paid && hang && daChi > 0 && daChi >= (phaiTra ?? 0)) {
+        Object.assign(data, { paid: true, paidAt: now, paidById: uid, paidByName: toi, paidMethod: lanSau.filter((d) => d.chiLuc).at(-1)!.method,
+          paidSnapshot: chupHang(hang, coNgay, side, coCa) as Prisma.InputJsonValue });
+        paidSau = doiTich = true;
+      } else if (e.paid && daChi < (tien ?? Number(docAnhChup(e.paidSnapshot)?.amount ?? 0))) {
+        Object.assign(data, { paid: false, paidAt: null, paidById: null, paidByName: null, paidMethod: null, paidSnapshot: Prisma.DbNull });
+        if (daChi === 0) { await rutAnh(proofSau, "bo-danh-dau"); proofSau = null; }
+        paidSau = false;
+        doiTich = true;
+      }
     }
+    const lanDoi = JSON.stringify(lanSau) !== JSON.stringify(lanCu);
+    if (lanDoi) data.paymentParts = lanSau.length ? (lanSau as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
+    const chiCu = tongDaChiLan(lanCu), chiSau = tongDaChiLan(lanSau);
 
     // ĐỔI HÌNH THỨC của khoản ĐANG đã chi (kế toán chọn nhầm) — ghi được cả khi hàng đã rời báo giá: đó là sửa bản ghi về
     // một khoản tiền đã trả, như ghi chú kế toán; tiền và ảnh không đổi (ảnh ủy nhiệm chi đã đính vẫn giữ nguyên).
@@ -492,7 +560,7 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
 
     if (anhMoi) {
       if (!hang) throw loiCoMa(409, "hang-khong-con", "Dòng này không còn trong báo giá — không đính ảnh mới được nữa.");
-      if (!paidSau) throw loiCoMa(400, "chua-danh-dau", "Chỉ đính ảnh chứng từ cho khoản ĐÃ CHI — hãy tích 'Đã chi' trước (hoặc cùng lúc).");
+      if (!paidSau && !chiSau) throw loiCoMa(400, "chua-danh-dau", "Chỉ đính ảnh chứng từ cho khoản ĐÃ CHI — hãy tích 'Đã chi' trước (hoặc cùng lúc).");
       const soAnh = await tx.inputInvoiceProof.count({ where: { entryId: e.id, loai: "chi" } });
       if (soAnh >= TRAN_ANH_MOI_KHOAN) {
         throw loiCoMa(400, "qua-nhieu-anh", `Khoản này đã có ${soAnh} ảnh (kể cả ảnh cũ trong lịch sử) — tối đa ${TRAN_ANH_MOI_KHOAN}.`);
@@ -542,11 +610,16 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
     return {
       dto: dtoKhoanChi({
         quoteId, side, rid, entry: sau, anh, itJson: hang?.it ?? null,
-        tienHienTai: hang ? chupHang(hang, coNgay, side, coCa).amount : null,
+        tienHienTai: tien,
       }),
-      doiTich,
+      // Tiền ra (> 0) / rút lại (< 0) / không đổi (0) — chọn mã nhật ký; mã viết thẳng ở lời gọi audit() để bộ dò đọc được.
+      tienRa: doiTich ? (paidSau ? 1 : -1) : chiSau - chiCu,
+      lanDoi,
+      // Lệnh vừa thêm / vừa đổi số tiền đang CHỜ DUYỆT → báo người duyệt.
+      choDuyet: lanSau.flatMap((d, i) => { const c = lanCu.find((x) => x.id === d.id);
+        return trangThaiLan(d) === "cho-duyet" && (!c || c.amount !== d.amount || trangThaiLan(c) !== "cho-duyet") ? [{ lan: i + 1, amount: d.amount }] : []; }),
+      ten, phaiTra,
       doiVat: vatSau !== (e.currentVatProofId ?? null),
-      daChi: paidSau,
       truoc,
       sau: nhatKyKhoan(sau, ten, await shaCua(tx, sau.currentProofId), "bang", await shaCua(tx, sau.currentVatProofId)),
     };
@@ -554,10 +627,89 @@ export async function ghiKhoanChi(req: Request): Promise<{ row: KhoanChiDto }> {
 
   // (7) SAU commit: một sự kiện realtime + một dòng nhật ký. 4xx không tới đây nên không phát gì.
   emitChange("inputInvoice", "update");
-  await audit(req, kq.doiTich ? (kq.daChi ? "quote.internal.pay" : "quote.internal.unpay") : kq.doiVat ? "quote.internal.vat" : "quote.internal.ke-toan", {
+  await audit(req, kq.tienRa > 0 ? "quote.internal.pay" : kq.tienRa < 0 ? "quote.internal.unpay" : kq.lanDoi ? "quote.internal.lenh-chi" : kq.doiVat ? "quote.internal.vat" : "quote.internal.ke-toan", {
     resource: "quote", resourceId: quoteId, before: kq.truoc, after: kq.sau,
   });
+  if (kq.choDuyet.length) {
+    const nguoiDuyet = (await nguoiDuyetChi()).filter((id) => id !== uid);
+    await Promise.all(nguoiDuyet.map((id) => notify(id, {
+      title: `Lệnh chi chờ duyệt: ${kq.ten || "khoản chi"}`,
+      body: kq.choDuyet.map((c) => `Lần ${c.lan}: ${fmtTien(c.amount)}${kq.phaiTra != null ? ` / ${fmtTien(kq.phaiTra)}` : ""}`).join(" · "),
+      link: "#/duyet-chi", resource: "quote", resourceId: quoteId,
+    })));
+  }
   return { row: kq.dto };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+//  DUYỆT CHI — PUT /api/quotes/input-invoices/duyet-chi
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type LenhDuyet = { quoteId: number; side: PhiaKhoanChi; rid: string; baseVersion: number; lanId: string; amount: number };
+
+/** Tài khoản đang hoạt động có quyền duyệt chi — người nhận thông báo khi kế toán gửi lệnh. */
+async function nguoiDuyetChi(): Promise<number[]> {
+  const ds = await prisma.user.findMany({ where: { active: true }, select: { id: true, role: true, permissions: true, canSign: true } });
+  return ds.filter((u) => resolveUserPermissions(u.role, u.permissions, u.canSign).includes(P.INVOICE_INPUT_APPROVE)).map((u) => u.id);
+}
+
+/**
+ * Người duyệt thanh toán đồng ý / không đồng ý / rút lại quyết định cho nhiều LỆNH CHI. Gom theo KHOẢN (hai lần chi của cùng
+ * khoản ghi trong một transaction, cùng một mốc), mỗi khoản một transaction: lệnh vừa bị kế toán sửa trả về ở `loi`, các
+ * khoản khác vẫn ghi. Không có tiền ra ở đây — tiền chỉ ra khi kế toán bấm Thanh toán (ghiKhoanChi).
+ */
+export async function duyetChi(req: Request): Promise<{ ok: KhoanChiDto[]; loi: { key: string; lanId: string; message: string }[] }> {
+  const s = req.session;
+  if (!can(s, P.INVOICE_INPUT_APPROVE)) throw httpError(403, "Bạn không có quyền duyệt chi");
+  const { quyet, lyDo, khoan } = req.body as { quyet: QuyetDinhChi; lyDo?: string | null; khoan: LenhDuyet[] };
+  const [dsMau, toi] = await Promise.all([dsMauBangNoiBo(), tenNguoi(prisma, s.userId)]);
+  const uid = s.userId ?? null;
+  const theoKhoan = new Map<string, LenhDuyet[]>();
+  for (const k of khoan) { const key = `${k.quoteId}:${khoaKhoanChi(k.side, k.rid)}`; theoKhoan.set(key, [...(theoKhoan.get(key) ?? []), k]); }
+
+  const ok: KhoanChiDto[] = [], loi: { key: string; lanId: string; message: string }[] = [];
+  for (const [key, ds] of theoKhoan) {
+    const { quoteId, side, rid, baseVersion } = ds[0];
+    try {
+      const kq = await prisma.$transaction(async (tx) => {
+        const { hang, duDieuKien, coNgay, coCa, e, nguonTruoc, tien } = await moKhoanDeGhi(tx, { quoteId, side, rid, baseVersion, dsMau: dsMau as MauBangNoiBo[], uid, toi });
+        if (quyet === "duyet" && !hang) throw loiCoMa(409, "hang-khong-con", "Dòng này không còn trong báo giá — không duyệt chi được.");
+        if (quyet === "duyet" && !duDieuKien) throw loiCoMa(409, "hang-chua-duyet", "Dòng này chưa được account duyệt (hoặc vừa bị bỏ duyệt) — chưa duyệt chi được.");
+        const nguoi = { id: uid, ten: toi, luc: new Date() };
+        const cu = docLanChi(e.paymentParts);
+        let lan: LanChi[] = cu;
+        for (const k of ds) lan = quyetLanChi(lan, { lanId: k.lanId, amount: k.amount, quyet, lyDo }, nguoi);
+        const data: Prisma.InputInvoiceEntryUpdateInput = {
+          paymentParts: lan as unknown as Prisma.InputJsonValue, updatedById: uid, updatedByName: toi, version: { increment: 1 },
+          ...(hang ? { rowSnapshot: chupHang(hang, coNgay, side, coCa) as Prisma.InputJsonValue } : {}),
+        };
+        const sau = (await tx.inputInvoiceEntry.update({ where: { id: e.id }, data, select: CHON_KHOAN })) as KhoanChiNap;
+        const anh = await tx.inputInvoiceProof.findMany({ where: { entryId: e.id }, select: CHON_ANH, orderBy: { id: "asc" } });
+        const ten = hang?.ten ?? String((e.rowSnapshot as { name?: unknown } | null)?.name ?? "");
+        return {
+          dto: dtoKhoanChi({ quoteId, side, rid, entry: sau, anh, itJson: hang?.it ?? null, tienHienTai: tien }), ten,
+          bao: ds.map((k) => { const i = lan.findIndex((d) => d.id === k.lanId); return { ai: lan[i].byId, lan: i + 1, amount: lan[i].amount }; }),
+          truoc: nhatKyKhoan(e, ten, null, nguonTruoc), sau: nhatKyKhoan(sau, ten, null, "bang"),
+        };
+      });
+      ok.push(kq.dto);
+      const dongY = quyet === "duyet", tuChoi = quyet === "tu-choi";
+      await audit(req, dongY ? "quote.internal.duyet-chi" : tuChoi ? "quote.internal.khong-duyet-chi" : "quote.internal.bo-duyet-chi", { resource: "quote", resourceId: quoteId, before: kq.truoc, after: kq.sau });
+      if (quyet !== "bo-duyet") {
+        await Promise.all(kq.bao.filter((x) => x.ai != null && x.ai !== uid).map((x) => notify(x.ai!, {
+          title: `${quyet === "duyet" ? "Đã duyệt chi" : "Không duyệt chi"} lần ${x.lan}: ${kq.ten || "khoản chi"}`,
+          body: quyet === "duyet" ? `${fmtTien(x.amount)} — vào Hóa đơn đầu vào bấm Thanh toán.` : `${fmtTien(x.amount)}${lyDo ? ` — ${lyDo}` : ""}`,
+          link: "#/invoices-in", resource: "quote", resourceId: quoteId, important: quyet === "tu-choi",
+        })));
+      }
+    } catch (ex) {
+      const st = (ex as { status?: number }).status;
+      if (!st || st >= 500) throw ex;
+      loi.push(...ds.map((k) => ({ key, lanId: k.lanId, message: (ex as Error).message })));
+    }
+  }
+  if (ok.length) emitChange("inputInvoice", "update");
+  return { ok, loi };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────

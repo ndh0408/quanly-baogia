@@ -13,6 +13,9 @@ export const PERMISSIONS = {
   QUOTE_CREATE:       "quote:create",
   QUOTE_READ_OWN:     "quote:read:own",
   QUOTE_READ_ALL:     "quote:read:all",
+  // CHỈ ĐỌC báo giá KHÁCH ĐÃ CHỐT của mọi người (kế toán — chị Lan Anh 2026-12-07). Không phải quote:read:all: nháp / chưa chốt
+  // vẫn 403, và không mở danh sách báo giá, lịch sử phiên bản hay đường ghi nào. Kiểm qua docDuocBaoGia().
+  QUOTE_READ_CONVERTED: "quote:read:converted",
   QUOTE_UPDATE_OWN:   "quote:update:own",
   QUOTE_UPDATE_ALL:   "quote:update:all",
   QUOTE_DELETE_OWN:   "quote:delete:own",
@@ -64,6 +67,9 @@ export const PERMISSIONS = {
   // quote:internal:pay của tài khoản chi phí). KHÔNG dùng lại invoice:pay: đó là ngày THU tiền (tiền vào), và dùng lại
   // thì mọi người đang giữ invoice:pay (qua ghi đè vai trò / quyền riêng / invoice:manage bắc cầu) tự động tích được.
   INVOICE_INPUT_PAY:      "invoice:input:pay",
+  // DUYỆT CHI (chị Lan Anh 2026-12-07: "thêm cột Duyệt TT, nhận lệnh từ acc anh Hải"): duyệt cho kế toán trả tiền từng khoản
+  // — trang "Duyệt chi". TÁCH khỏi invoice:input:pay: người ra lệnh và người trả tiền là hai người.
+  INVOICE_INPUT_APPROVE:  "invoice:input:approve",
   // Ký chứng từ (trang Quản lý dự án) — TÁCH cờ canSign cũ thành quyền gán được, có phạm vi rõ.
   QUOTE_SIGN_OWN:         "quote:sign:own",    // ký chứng từ dự án DO MÌNH TẠO
   QUOTE_SIGN_ALL:         "quote:sign:all",    // ký chứng từ MỌI dự án (admin/giám đốc)
@@ -114,6 +120,7 @@ export const PERMISSION_LABELS = {
   [P.QUOTE_CREATE]:     "Tạo báo giá",
   [P.QUOTE_READ_OWN]:   "Xem báo giá của mình",
   [P.QUOTE_READ_ALL]:   "Xem mọi báo giá",
+  [P.QUOTE_READ_CONVERTED]: "Xem báo giá khách ĐÃ CHỐT",
   [P.QUOTE_UPDATE_OWN]: "Sửa báo giá của mình",
   [P.QUOTE_UPDATE_ALL]: "Sửa mọi báo giá",
   [P.QUOTE_DELETE_OWN]: "Xóa báo giá của mình",
@@ -151,6 +158,7 @@ export const PERMISSION_LABELS = {
   [P.INVOICE_PAY]:    "Đánh dấu thanh toán (ngày thu tiền)",
   [P.INVOICE_MANAGE]: "Sửa hóa đơn / đánh dấu thanh toán",
   [P.INVOICE_INPUT_PAY]: "Hóa đơn đầu vào: tích ĐÃ CHI + ảnh chứng từ",
+  [P.INVOICE_INPUT_APPROVE]: "Duyệt chi (Duyệt TT) khoản hóa đơn đầu vào",
   [P.QUOTE_SIGN_OWN]: "Ký chứng từ — dự án của mình",
   [P.QUOTE_SIGN_ALL]: "Ký chứng từ — mọi dự án",
   [P.QUOTE_INTERNAL_VIEW]: "Xem CHỈ bảng nội bộ (ẩn báo giá)",
@@ -182,6 +190,7 @@ export const PERMISSION_DESC: Record<string, string> = {
   [P.QUOTE_CREATE]:     "Tạo báo giá mới.",
   [P.QUOTE_READ_OWN]:   "Xem báo giá tự tạo HOẶC được thêm làm thành viên.",
   [P.QUOTE_READ_ALL]:   "Xem MỌI báo giá trong hệ thống (kể cả của người khác).",
+  [P.QUOTE_READ_CONVERTED]: "CHỈ XEM báo giá khách đã chốt của mọi người (mở từ trang Hóa đơn). Không thấy báo giá nháp / chưa chốt, không sửa được.",
   [P.QUOTE_UPDATE_OWN]: "Sửa báo giá của mình (khi chưa chốt/không-chốt).",
   [P.QUOTE_UPDATE_ALL]: "Sửa BẤT KỲ báo giá nào, mọi trạng thái.",
   [P.QUOTE_DELETE_OWN]: "Xóa báo giá của mình.",
@@ -212,7 +221,8 @@ export const PERMISSION_DESC: Record<string, string> = {
   [P.INVOICE_PAGE]:   "Mở trang HÓA ĐƠN đầu ra + đầu vào (kế toán) — đầu ra: MỌI dự án đã chốt; đầu vào: MỌI hàng bảng nội bộ đã duyệt.",
   [P.INVOICE_EDIT]:   "Hóa đơn ĐẦU RA: số HĐ, ngày HĐ, PO, CTy, hình thức TT, chứng từ, link… (KHÔNG gồm ngày thu tiền) · Hóa đơn ĐẦU VÀO: Ngày hóa đơn + Ghi chú kế toán.",
   [P.INVOICE_PAY]:    "CHỈ nhập 'Ngày thu tiền' (đánh dấu đã thanh toán) ở trang Hóa đơn đầu ra.",
-  [P.INVOICE_INPUT_PAY]: "Trang Hóa đơn đầu vào: đánh dấu ĐÃ CHI (tiền RA) cho từng khoản đã duyệt; đính, thay, gỡ và XEM ảnh ủy nhiệm chi (dữ liệu cá nhân bên thứ ba). Ngày HĐ và ghi chú kế toán dùng quyền Sửa hóa đơn.",
+  [P.INVOICE_INPUT_PAY]: "Trang Hóa đơn đầu vào: nhập số tiền từng lần chi để gửi duyệt, bấm Thanh toán khi lệnh đã được duyệt (tiền RA); đính, thay, gỡ và XEM ảnh ủy nhiệm chi (dữ liệu cá nhân bên thứ ba). Ghi chú kế toán dùng quyền Sửa hóa đơn.",
+  [P.INVOICE_INPUT_APPROVE]: "Trang Duyệt chi: xem lệnh chi kế toán gửi và duyệt / không duyệt từng lần trả tiền. Khác quyền duyệt hàng trong báo giá (duyệt hàng chỉ đưa khoản sang trang của kế toán).",
   [P.USER_MANAGE]:      "Mời/khóa tài khoản + TÍCH QUYỀN cho người khác.",
   [P.AUDIT_VIEW]:       "Xem nhật ký (tóm tắt: ai-làm-gì-khi-nào).",
   [P.AUDIT_VIEW_FULL]:  "Xem nhật ký CHI TIẾT (tên đối tượng + nội dung thay đổi + IP).",
@@ -244,7 +254,7 @@ export const PERMISSION_DESC: Record<string, string> = {
 // Permission groups for nicer matrix rendering.
 export const PERMISSION_GROUPS = [
   { key: "quote", label: "Báo giá", perms: [
-    P.QUOTE_CREATE, P.QUOTE_READ_OWN, P.QUOTE_READ_ALL, P.QUOTE_UPDATE_OWN, P.QUOTE_UPDATE_ALL,
+    P.QUOTE_CREATE, P.QUOTE_READ_OWN, P.QUOTE_READ_ALL, P.QUOTE_READ_CONVERTED, P.QUOTE_UPDATE_OWN, P.QUOTE_UPDATE_ALL,
     P.QUOTE_DELETE_OWN, P.QUOTE_DELETE_ALL,
     P.QUOTE_SEND, P.QUOTE_EXPORT,
     P.QUOTE_HN_FILL, P.QUOTE_HN_MANAGE, P.QUOTE_INTERNAL_APPROVE,
@@ -280,7 +290,7 @@ export const PERMISSION_GROUPS = [
   { key: "venue", label: "Danh mục rạp (kích thước)", perms: [P.VENUE_READ, P.VENUE_MANAGE] },
   { key: "file", label: "Tệp đính kèm", perms: [P.FILE_UPLOAD] },
   { key: "invoice", label: "Hóa đơn / Quản lý dự án", perms: [
-    P.INVOICE_READ, P.INVOICE_PAGE, P.INVOICE_EDIT, P.INVOICE_PAY, P.INVOICE_INPUT_PAY, P.QUOTE_SIGN_OWN, P.QUOTE_SIGN_ALL,
+    P.INVOICE_READ, P.INVOICE_PAGE, P.INVOICE_EDIT, P.INVOICE_PAY, P.INVOICE_INPUT_PAY, P.INVOICE_INPUT_APPROVE, P.QUOTE_SIGN_OWN, P.QUOTE_SIGN_ALL,
   ] },
 ];
 
@@ -321,6 +331,8 @@ const ADMIN = [
   P.AUDIT_VIEW_FULL,        // xem chi tiết nhật ký (trước là check role===admin strip PII)
   P.INVOICE_READ, P.INVOICE_PAGE, P.INVOICE_EDIT, P.INVOICE_PAY, P.QUOTE_SIGN_ALL, // Quản lý dự án + trang Hóa đơn + sửa/thanh toán + ký mọi dự án
   P.INVOICE_INPUT_PAY,      // Hóa đơn đầu vào: tích ĐÃ CHI + ảnh chứng từ (thay quote:internal:pay cũ của admin)
+  P.INVOICE_INPUT_APPROVE,  // Duyệt chi: ra lệnh trả tiền từng khoản (trang "Duyệt chi")
+  P.QUOTE_READ_CONVERTED,   // đã nằm trong quote:read:all — có để ma trận của admin luôn tích đủ
   // Nhân sự + Danh bạ: admin sửa/xóa MỌI + đánh dấu thanh toán + xác nhận đã ký + ghi kế toán ghi chú.
   P.PERSONNEL_READ_ALL, P.PERSONNEL_EDIT_ALL, P.PERSONNEL_DELETE_ALL, P.PERSONNEL_MARK_PAYMENT, P.PERSONNEL_CONFIRM, P.PERSONNEL_ACCOUNTING_NOTE,
   P.EMPLOYEE_READ_ALL, P.EMPLOYEE_EDIT_ALL, P.EMPLOYEE_DELETE_ALL,
@@ -331,9 +343,10 @@ const ADMIN = [
 const HR = [P.PERSONNEL_READ_ALL];
 // Kế toán: xem mọi hồ sơ + ĐÁNH DẤU đã thanh toán (có ngày) + ghi cột "KẾ TOÁN GHI CHÚ". KHÔNG sửa hồ sơ khác.
 // 2026-07-06: kế toán chuyển sang trang HÓA ĐƠN (invoice:page) — KHÔNG còn xem Quản lý dự án (invoice:read).
-// 2026-10-06: + Hóa đơn đầu vào — tích ĐÃ CHI + ảnh chứng từ từng hàng nội bộ đã duyệt (invoice:input:pay). Vẫn KHÔNG
-// có quote:read:* — kế toán không mở báo giá; mọi thao tác nằm ngay trên trang Hóa đơn đầu vào.
-const ACCOUNTANT = [P.PERSONNEL_READ_ALL, P.PERSONNEL_MARK_PAYMENT, P.PERSONNEL_ACCOUNTING_NOTE, P.INVOICE_PAGE, P.INVOICE_EDIT, P.INVOICE_PAY, P.INVOICE_INPUT_PAY];
+// 2026-10-06: + Hóa đơn đầu vào — tích ĐÃ CHI + ảnh chứng từ từng hàng nội bộ đã duyệt (invoice:input:pay). KHÔNG có
+// quote:read:own / :all — mọi thao tác nằm ngay trên trang Hóa đơn đầu vào.
+// 2026-12-22: + quote:read:converted — CHỈ XEM báo giá khách đã chốt ("kt phải coi dc báo giá của khách chốt").
+const ACCOUNTANT = [P.PERSONNEL_READ_ALL, P.PERSONNEL_MARK_PAYMENT, P.PERSONNEL_ACCOUNTING_NOTE, P.INVOICE_PAGE, P.INVOICE_EDIT, P.INVOICE_PAY, P.INVOICE_INPUT_PAY, P.QUOTE_READ_CONVERTED];
 
 // Account Hà Nội: quyền TỐI THIỂU. Chỉ với tay tới báo giá ĐƯỢC GIAO (là member) để
 // đọc/sửa — nhưng presentQuote LƯỢC chỉ còn bảng nội bộ "hanoi" + route write-guard chỉ
@@ -558,6 +571,19 @@ export function canOnQuote(
     }
   }
   return false;
+}
+
+/**
+ * ĐỌC nội dung một báo giá: như canOnQuote("read"), CỘNG quyền xem báo giá khách đã chốt (`quote:read:converted`).
+ * CHỈ các đường đọc / xuất bản hiện tại gọi hàm này; đường ghi, thành viên, lịch sử phiên bản, presence vẫn hỏi canOnQuote
+ * nên người chỉ có quyền này không với tới. `status` vắng (chỗ gọi quên chọn cột) → từ chối.
+ */
+export function docDuocBaoGia(
+  session: SessionLike,
+  quote: { createdById?: number; members?: MemberLike[]; status?: string | null } | null | undefined,
+) {
+  if (canOnQuote(session, "read", quote)) return true;
+  return quote?.status === "converted" && can(session, PERMISSIONS.QUOTE_READ_CONVERTED);
 }
 
 /**

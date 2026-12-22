@@ -59,7 +59,7 @@ beforeEach(() => { n = 0; h.loi = null; h.goi = 0; });
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; location.hash = ""; });
 
 const dong = () => [...hop.querySelectorAll("tbody tr")] as HTMLElement[];
-const ten = () => dong().map((r) => r.querySelectorAll("td")[2].querySelector("div")!.textContent);
+const ten = () => dong().map((r) => r.querySelector("td.inv-in-hm div")!.textContent);
 const stat = (nhan: string) => [...hop.querySelectorAll(".stat-card")].find((s) => s.querySelector(".stat-label")!.textContent === nhan)!.querySelector(".stat-value")!.textContent;
 function go(el: HTMLInputElement | HTMLSelectElement, v: string) {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!;
@@ -119,31 +119,35 @@ describe("locHang (thuần)", () => {
 
 describe("Trang Hóa đơn đầu vào", () => {
   it("hiện từng khoản: tiêu đề + số liệu đúng tập dữ liệu; mã dự án theo SHEET, loại bảng, chứng từ, người duyệt", async () => {
-    await mo([hang({ name: "Thuê xe", quantity: 2, unitPrice: 500000, amount: 1000000, chungTu: "VAT", luuKho: true, ns: "Cty Xe", paid: true, paidAt: "2026-09-22T00:00:00.000Z", approvedByName: "Admin" })]);
+    await mo([hang({ name: "Thuê xe", quantity: 2, unitPrice: 500000, amount: 1000000, chungTu: "VAT", vatPercent: 8, luuKho: true, ns: "Cty Xe", paid: true, paidAt: "2026-09-22T00:00:00.000Z", approvedByName: "Admin" })]);
     expect(hop.querySelector("h1")!.textContent).toBe("Hóa đơn đầu vào");
-    expect([...hop.querySelectorAll("thead th")].map((t) => t.textContent), "10 cột vừa laptop 1280px")
-      .toEqual(["Mã dự án", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Chứng từ", "Duyệt", "Kế toán"]);
+    expect([...hop.querySelectorAll("thead th")].map((t) => t.textContent))
+      .toEqual(["Mã dự án", "Tên chương trình", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Có thuế", "Chứng từ", "Account duyệt", "Duyệt TT", "Kế toán"]);
     const o = dong()[0].querySelectorAll("td");
-    expect(o).toHaveLength(10);
+    expect(o).toHaveLength(13);
     expect(o[0].textContent).toContain("FP_A26_01_01");
-    expect(o[2].querySelector("div")!.textContent).toBe("Thuê xe");
+    expect(o[1].textContent).toBe("Sự kiện 1");
+    expect(o[3].querySelector("div")!.textContent).toBe("Thuê xe");
     // Loại bảng thành HUY HIỆU ở dòng phụ của Hạng mục; tên bảng trùng tên mặc định ("Chi phí HCM") không lặp lại.
-    expect(o[2].querySelector(".extra-cat-badge")!.textContent).toBe("Chi phí HCM");
-    expect(o[2].textContent!.match(/Chi phí HCM/g), "tên bảng mặc định không in hai lần").toHaveLength(1);
-    expect(o[3].textContent).toBe("Cty Xe");
-    expect(o[6].textContent).toBe("1.000.000");
-    expect(o[7].querySelector(".status")!.textContent).toBe("VAT");
-    expect(o[7].textContent, "Lưu kho thành dòng phụ của Chứng từ").toContain("Lưu kho");
-    expect(o[8].textContent).toBe("20/09/2026Admin");   // ngày + người duyệt chung một cột
-    expect(o[9].textContent).toContain("✓ Đã chi · 22/09/2026");
+    expect(o[3].querySelector(".extra-cat-badge")!.textContent).toBe("Chi phí HCM");
+    expect(o[3].textContent!.match(/Chi phí HCM/g), "tên bảng mặc định không in hai lần").toHaveLength(1);
+    expect(o[4].textContent).toBe("Cty Xe");
+    expect(o[7].textContent).toBe("1.000.000");
+    expect(o[8].textContent, "thành tiền có thuế: VAT 8% của báo giá").toBe("1.080.000");
+    expect(o[9].querySelector(".status")!.textContent).toBe("VAT");
+    expect(o[9].textContent, "Lưu kho thành dòng phụ của Chứng từ").toContain("Lưu kho");
+    expect(o[10].textContent).toBe("20/09/2026Admin");   // ngày + người duyệt chung một cột
+    expect(o[11].textContent, "khoản chi từ trước khi có lệnh chi").toBe("—");
+    expect(o[12].textContent).toContain("✓ Đã chi · 22/09/2026");
   });
 
   it("tên bảng KHÁC tên mặc định và chi tiết hiện ở dòng phụ của Hạng mục; không có Lưu kho thì không có dòng phụ đó", async () => {
     await mo([hang({ name: "Thuê sàn", tableName: "Sân khấu chính", detail: "6x4m", category: "khach", luuKho: false, chungTu: null })]);
     const o = dong()[0].querySelectorAll("td");
-    expect(o[2].querySelector(".extra-cat-badge")!.textContent).toBe("Phí khách hàng");
-    expect(o[2].textContent).toContain("Sân khấu chính · 6x4m");
-    expect(o[7].textContent).not.toContain("Lưu kho");
+    expect(o[3].querySelector(".extra-cat-badge")!.textContent).toBe("Phí khách hàng");
+    expect(o[3].textContent).toContain("Sân khấu chính · 6x4m");
+    expect(o[8].textContent, "chưa chọn chứng từ thì chưa biết thuế").toBe("—");
+    expect(o[9].textContent).not.toContain("Lưu kho");
   });
 
   it("số tổng tính trên TẬP ĐANG LỌC: tổng, đã thanh toán, chưa thanh toán, có VAT, số khoản", async () => {
@@ -182,8 +186,8 @@ describe("Trang Hóa đơn đầu vào", () => {
     await act(async () => { th.click(); });
     expect(ten()).toEqual(["C", "B", "A"]);
     expect(th.getAttribute("aria-sort")).toBe("descending");
-    // "Duyệt" (ngày + người duyệt chung cột) vẫn sắp theo NGÀY duyệt.
-    const ngay = [...hop.querySelectorAll("th.sortable")].find((t) => t.textContent!.startsWith("Duyệt")) as HTMLElement;
+    // "Account duyệt" (ngày + người duyệt chung cột) sắp theo NGÀY duyệt.
+    const ngay = [...hop.querySelectorAll("th.sortable")].find((t) => t.textContent!.startsWith("Account duyệt")) as HTMLElement;
     await act(async () => { ngay.click(); });
     expect(ngay.getAttribute("aria-sort")).toBe("ascending");
   });
@@ -193,6 +197,15 @@ describe("Trang Hóa đơn đầu vào", () => {
     expect(dong()[0].className).not.toContain("qrow");
     await act(async () => { dong()[0].click(); });
     expect(location.hash).toBe("");
+  });
+
+  it("kế toán có quote:read:converted → chỉ dòng của báo giá ĐÃ CHỐT mở được (đúng sheet); dòng báo giá nháp thì không", async () => {
+    await mo([hang({ quoteId: 77 }), hang({ quoteId: 78, status: "draft" })], { me: { ...ME_KE_TOAN, permissions: ["invoice:page", "quote:read:converted"] } });
+    expect(dong().map((d) => d.className.includes("qrow"))).toEqual([true, false]);
+    await act(async () => { dong()[1].click(); });
+    expect(location.hash).toBe("");
+    await act(async () => { dong()[0].click(); });
+    expect(location.hash).toBe("#/quotes/77?sheet=101");
   });
 
   it("người đọc được báo giá → bấm dòng mở báo giá; nhưng bấm vào nút/ô nhập trong dòng thì không", async () => {
@@ -207,7 +220,7 @@ describe("Trang Hóa đơn đầu vào", () => {
     await act(async () => { (hop.querySelector('[role="dialog"] .x') as HTMLButtonElement).click(); });
     expect(hop.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => { dong()[0].click(); });
-    expect(location.hash).toBe("#/quotes/77");
+    expect(location.hash).toBe("#/quotes/77?sheet=101");
   });
 
   it("phân trang 100 dòng/trang; đổi bộ lọc → về trang 1", async () => {

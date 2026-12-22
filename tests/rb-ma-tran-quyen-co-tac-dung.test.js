@@ -46,7 +46,9 @@ describe("RBAC-10 — ma trận quyền không có ô chết", () => {
         const kiemDong = pv && (pv[1] === "quote"
           ? /\bcanOnQuote\(|\bquoteScopeWhere/.test(nguon)
           : new RegExp(`\\b(canScoped|readScopeWhereOrThrow)\\([^)]*"${pv[1]}"`).test(nguon));
-        const coThamChieu = nguon.includes(`P.${k}`) || nguon.includes(`PERMISSIONS.${k}`) || nguon.includes(`"${perm}"`) || !!kiemDong;
+        // Đọc báo giá đã chốt (kế toán): cưỡng chế nằm trong docDuocBaoGia() ở permissions.ts — đếm lời gọi hàm đó.
+        const kiemQuaHam = perm === "quote:read:converted" && /\bdocDuocBaoGia\(/.test(nguon);
+        const coThamChieu = kiemQuaHam || nguon.includes(`P.${k}`) || nguon.includes(`PERMISSIONS.${k}`) || nguon.includes(`"${perm}"`) || !!kiemDong;
         if (!coThamChieu) chet.push(perm);
       }
     }
