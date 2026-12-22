@@ -2607,7 +2607,7 @@ button.qn-text:hover {
 }
 
 /* Hóa đơn ĐẦU VÀO — các hàng bảng nội bộ đã duyệt + cột "Kế toán" (dùng chung bộ lọc .inv-* ở trên).
-   13 CỘT (2026-12-22 thêm Tên dự án · Có thuế · Duyệt TT): loại bảng vào dòng phụ của Hạng mục, Lưu kho vào dòng phụ
+   13 CỘT (2026-12-22 thêm Tên dự án · Sau thuế · Duyệt TT): loại bảng vào dòng phụ của Hạng mục, Lưu kho vào dòng phụ
    của Chứng từ. Laptop cuộn ngang trong .list-wrap; cột "Kế toán" DÍNH PHẢI nên việc phải làm luôn thấy.
    KHÔNG gắn .inv-table (kéo theo 5 cột khoá 772px). */
 .list-wrap > .list-table.inv-in-table {

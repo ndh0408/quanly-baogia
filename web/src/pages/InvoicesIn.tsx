@@ -89,12 +89,12 @@ export function locHang(rows: InputInvoiceRow[], b: BoLoc, giu: ReadonlySet<stri
 
 type SortKey = "approvedAt" | "amount";
 const SORT_COLS: Record<string, SortKey> = { "Account duyệt": "approvedAt", "Thành tiền": "amount" };
-// 13 cột (chị Lan Anh 2026-12-07 thêm Tên dự án · Thành tiền có thuế · Duyệt TT). Loại bảng nằm ở dòng phụ của Hạng mục,
+// 13 cột (chị Lan Anh 2026-12-07 thêm Tên dự án · Thành tiền sau thuế · Duyệt TT; 2026-12-22 đổi chữ "Có thuế" → "Sau thuế"). Loại bảng nằm ở dòng phụ của Hạng mục,
 // Lưu kho ở dòng phụ của Chứng từ. Màn dưới ~1440px cuộn ngang trong khung bảng; cột Kế toán dính phải nên luôn thấy.
-const HEADERS = ["Mã dự án", "Tên dự án", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Có thuế", "Chứng từ", "Account duyệt", "Duyệt TT", "Kế toán"];
-const LOP_TIEU_DE: Record<string, string> = { "SL": "num", "Đơn giá": "num", "Thành tiền": "num", "Có thuế": "num", "Duyệt TT": "inv-in-dtt", "Kế toán": "inv-in-kt" };
+const HEADERS = ["Mã dự án", "Tên dự án", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Sau thuế", "Chứng từ", "Account duyệt", "Duyệt TT", "Kế toán"];
+const LOP_TIEU_DE: Record<string, string> = { "SL": "num", "Đơn giá": "num", "Thành tiền": "num", "Sau thuế": "num", "Duyệt TT": "inv-in-dtt", "Kế toán": "inv-in-kt" };
 const GOI_Y_COT: Record<string, string> = {
-  "Có thuế": "Thành tiền có thuế, theo loại chứng từ: VAT cộng % VAT của báo giá; HĐNS cộng thuế TNCN; TM không thuế",
+  "Sau thuế": "Thành tiền sau thuế, theo loại chứng từ: VAT cộng % VAT của báo giá; HĐNS cộng thuế TNCN; TM không thuế",
   "Account duyệt": "Hàng được duyệt trong báo giá. Bấm để sắp xếp",
   "Duyệt TT": "Lệnh chi được duyệt ở trang Duyệt chi",
 };

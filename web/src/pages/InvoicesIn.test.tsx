@@ -122,7 +122,7 @@ describe("Trang Hóa đơn đầu vào", () => {
     await mo([hang({ name: "Thuê xe", quantity: 2, unitPrice: 500000, amount: 1000000, chungTu: "VAT", vatPercent: 8, luuKho: true, ns: "Cty Xe", paid: true, paidAt: "2026-09-22T00:00:00.000Z", approvedByName: "Admin" })]);
     expect(hop.querySelector("h1")!.textContent).toBe("Hóa đơn đầu vào");
     expect([...hop.querySelectorAll("thead th")].map((t) => t.textContent))
-      .toEqual(["Mã dự án", "Tên dự án", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Có thuế", "Chứng từ", "Account duyệt", "Duyệt TT", "Kế toán"]);
+      .toEqual(["Mã dự án", "Tên dự án", "Khách hàng", "Hạng mục", "NS", "SL", "Đơn giá", "Thành tiền", "Sau thuế", "Chứng từ", "Account duyệt", "Duyệt TT", "Kế toán"]);
     const o = dong()[0].querySelectorAll("td");
     expect(o).toHaveLength(13);
     expect(o[0].textContent).toContain("FP_A26_01_01");
@@ -133,7 +133,7 @@ describe("Trang Hóa đơn đầu vào", () => {
     expect(o[3].textContent!.match(/Chi phí HCM/g), "tên bảng mặc định không in hai lần").toHaveLength(1);
     expect(o[4].textContent).toBe("Cty Xe");
     expect(o[7].textContent).toBe("1.000.000");
-    expect(o[8].textContent, "thành tiền có thuế + mức VAT đang áp").toBe("1.080.000VAT 8%");
+    expect(o[8].textContent, "thành tiền sau thuế + mức VAT đang áp").toBe("1.080.000VAT 8%");
     expect(o[9].querySelector(".status")!.textContent).toBe("VAT");
     expect(o[9].textContent, "Lưu kho thành dòng phụ của Chứng từ").toContain("Lưu kho");
     expect(o[10].textContent).toBe("20/09/2026Admin");   // ngày + người duyệt chung một cột

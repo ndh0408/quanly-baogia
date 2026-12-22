@@ -346,7 +346,7 @@ export function HopKhoanChi({ row, mat = false, canPay, canEdit, onDong, onDaLuu
             </dd>
             {row.chungTu && row.chungTu !== "TM" && (
               <>
-                <dt>Có thuế</dt>
+                <dt>Sau thuế</dt>
                 <dd className="inv-in-hop-thue">
                   <strong>{fmtMoney(tienCoThue(row.amount, row.chungTu, mucVat))}</strong>
                   {!hienChonVat && <span className="muted">({nhanThue(row.chungTu, mucVat)})</span>}
