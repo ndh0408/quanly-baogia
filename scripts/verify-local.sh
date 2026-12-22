@@ -282,9 +282,7 @@ else
     for (const t of d.testResults.flatMap((r) => r.assertionResults)) {
       if (t.status === "failed") {
         console.error("    ✗ " + t.title);
-        for (const m of t.failureMessages || []) console.error("      " + m.split("
-").slice(0, 8).join("
-      "));
+        for (const m of t.failureMessages || []) console.error("      " + m.split("\n").slice(0, 8).join("\n      "));
       }
     }
   ' "$bc_pii"
