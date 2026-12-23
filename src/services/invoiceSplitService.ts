@@ -40,7 +40,7 @@ export type KetQuaChia = { truoc: GanSheet[]; sau: GanSheet[] };
 const coGiaTri = (v: unknown) => v != null && String(v).trim() !== "";
 const tapBang = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-/** Chủ báo giá + admin — CÙNG luật với nút chốt (markConverted), nên ai chốt được thì chia được và ngược lại. */
+/** Chia / làm lại hóa đơn SAU khi chốt: chủ báo giá + admin. Chia NGAY LÚC chốt đi theo quyền chốt (markConverted). */
 export function kiemQuyenChiaHoaDon(session: Request["session"], quote: { createdById: number; members?: { userId: number; scopes: string[] }[] }, viec: string) {
   if (!can(session, P.QUOTE_SEND)) throw httpError(403, `Bạn không có quyền ${viec} — việc này do chủ báo giá làm`);
   if (!canOnQuote(session, "update", quote)) throw httpError(403, "Bạn không có quyền với báo giá này");

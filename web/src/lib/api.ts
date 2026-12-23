@@ -276,7 +276,9 @@ export type EditorTemplate = { id: number; code?: string; name: string; companyI
 export type QuoteScope = "main" | "hcm" | "hanoi" | "khach";
 export const QUOTE_SCOPES: QuoteScope[] = ["main", "hcm", "hanoi", "khach"];
 export const TEN_PHAM_VI: Record<QuoteScope, string> = { main: "Báo giá chính", hcm: "Chi phí HCM", hanoi: "Giá Hà Nội", khach: "Phí khách hàng" };
-export type QuoteMemberLite = { id: number; displayName?: string; username?: string; role?: string; active?: boolean; scopes?: QuoteScope[] };
+/** Quyền giao cho một thành viên = các vùng được sửa + "chot" (được bấm chốt cả báo giá — máy chủ: permissions.QUYEN_CHOT). */
+export type QuyenThanhVien = QuoteScope | "chot";
+export type QuoteMemberLite = { id: number; displayName?: string; username?: string; role?: string; active?: boolean; scopes?: QuyenThanhVien[] };
 
 export type QuoteFull = {
   id: number; _new?: boolean; status: string; title?: string; shortTitle?: string | null; quoteNumber?: string; projectCode?: string | null; projectVersion?: number | null;
@@ -317,7 +319,7 @@ export type SheetDecision = {
   id: number; custStatus?: string | null; custStatusAt?: string | null; custNote?: string | null;
   custStatusBy?: { id: number; displayName: string } | null;
 };
-export type AssignableUser = { id: number; displayName: string; role?: string; title?: string | null; senderName?: string | null; coTheLamPhu?: boolean };
+export type AssignableUser = { id: number; displayName: string; role?: string; title?: string | null; senderName?: string | null; coTheLamPhu?: boolean; /** Có quyền gửi / chốt báo giá (quote:send). Vắng = không rõ. */ coTheChot?: boolean };
 
 // Phân quyền (Permissions — increment 4).
 export type PermCatalog = {
@@ -803,7 +805,7 @@ export const api = {
   assignableUsers: () => req<{ data: AssignableUser[] }>("/quotes/assignable-users"),
   // Gửi CẢ HAI khoá: `members` (có phạm vi) cho server mới, `memberIds` để server cũ — hoặc một
   // bản triển khai đang chạy song song — vẫn hiểu được danh sách người.
-  setMembers: (id: number, members: { userId: number; scopes: QuoteScope[] }[]) =>
+  setMembers: (id: number, members: { userId: number; scopes: QuyenThanhVien[] }[]) =>
     req<{ members: QuoteMemberLite[] }>(`/quotes/${id}/members`, { method: "PUT", body: JSON.stringify({ members, memberIds: members.map((m) => m.userId) }) }),
   // Luồng HN (giao/duyệt phần Hà Nội cho Account HN) — increment 10 stage 5.
   hnAccounts: () => req<{ data: { id: number; displayName?: string; username?: string }[] }>("/quotes/hn/accounts"),

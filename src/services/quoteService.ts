@@ -21,8 +21,8 @@ import { notify } from "../notifications.js";
 import { emit as emitWebhook } from "../webhooks.js";
 import { codeLabel } from "../quoteCode.js";
 import { INVOICE_SHARED_FIELDS, daChiaHoaDon, khoaHoaDon } from "../invoiceSplit.js";
-import { apDungChiaTrongTx, kiemQuyenChiaHoaDon, kiemThanChia, type GanSheet, type KetQuaChia } from "./invoiceSplitService.js";
-import { can, canScoped, canOnQuote, docDuocBaoGia, biLuocView, quoteScopeWhereOrThrow, quoteScopesFor, laAccountPhu, locPhamVi, tenPhamVi, resolveUserPermissions, QUOTE_SCOPES, PERMISSIONS as P } from "../permissions.js";
+import { apDungChiaTrongTx, kiemThanChia, type GanSheet, type KetQuaChia } from "./invoiceSplitService.js";
+import { can, canScoped, canOnQuote, docDuocBaoGia, biLuocView, quoteScopeWhereOrThrow, quoteScopesFor, laAccountPhu, duocChotBaoGia, locPhamVi, locQuyenThanhVien, tenPhamVi, resolveUserPermissions, QUYEN_CHOT, QUOTE_SCOPES, PERMISSIONS as P } from "../permissions.js";
 import {
   canEdit,
   daXuatHoaDon,
@@ -1313,7 +1313,8 @@ export async function listAssignableUsers(req: Request) {
   const data = users.map((u) => {
     const perms = new Set(resolveUserPermissions(u.role, u.permissions, u.canSign));
     const { permissions: _bo, canSign: _bo2, ...cong } = u as any;
-    return { ...cong, coTheLamPhu: perms.has(P.QUOTE_READ_OWN) || perms.has(P.QUOTE_READ_ALL) };
+    // `coTheChot`: nút chốt còn đòi quote:send ở route — tick "Được chốt" cho người không có quyền đó cũng là no-op im lặng.
+    return { ...cong, coTheLamPhu: perms.has(P.QUOTE_READ_OWN) || perms.has(P.QUOTE_READ_ALL), coTheChot: perms.has(P.QUOTE_SEND) };
   });
   return { data };
 }
@@ -1794,7 +1795,7 @@ export async function markConverted(req: Request) {
   if (!canOnQuote(req.session, "update", existing)) {
     throw httpError(403, "Không có quyền chốt báo giá này");
   }
-  if (laAccountPhu(req.session, existing)) throw httpError(403, "Bạn được thêm vào làm cùng báo giá này, nhưng việc chốt deal thuộc về người tạo báo giá");
+  if (!duocChotBaoGia(req.session, existing)) throw httpError(403, "Bạn được thêm vào làm cùng báo giá này nhưng chưa được giao quyền chốt. Nhờ người tạo mở \"Thành viên phụ trách\" và tick \"Được chốt báo giá\" cho bạn");
   if (["converted", "lost"].includes(existing.status)) {
     throw httpError(400, "Báo giá đã chốt / không chốt rồi");
   }
@@ -1803,10 +1804,9 @@ export async function markConverted(req: Request) {
   // chốt dưới đây, SAU khi đã chuyển trạng thái: phép chia sai (sheet lệch, gom sheet đã thu với chưa thu…) ném lỗi →
   // rollback TRỌN, báo giá KHÔNG bị chốt dở mà thiếu phép chia người dùng vừa chọn. Vắng `invoiceSplit` = y như cũ.
   const chiaKhiChot: GanSheet[] | null = Array.isArray(req.body?.invoiceSplit) ? req.body.invoiceSplit : null;
-  if (chiaKhiChot) {
-    kiemQuyenChiaHoaDon(req.session, existing, "chia hóa đơn");
-    kiemThanChia(chiaKhiChot);
-  }
+  // Ai chốt được thì chia được NGAY LÚC CHỐT (quyền đã kiểm ở trên + quote:send ở route), gồm cả thành viên được giao quyền
+  // chốt. Chia LẠI sau khi chốt (PUT /:id/invoice-split) vẫn chỉ của chủ báo giá + admin — kiemQuyenChiaHoaDon.
+  if (chiaKhiChot) kiemThanChia(chiaKhiChot);
   // ── DOANH THU GHI NHẬN = TỔNG TRỪ NHỮNG TRANG KHÁCH KHÔNG DUYỆT ─────────
   // `QuoteSheet.custStatus` tồn tại từ lâu để ghi ý kiến khách cho TỪNG trang, nhưng trước
   // 2026-09-17 KHÔNG một dòng mã nào đọc nó: hàm này chuyển cả báo giá sang `converted` rồi phát
@@ -2101,7 +2101,7 @@ export async function updateMembers(req: Request) {
   const muon = new Map<number, string[]>();
   for (const m of (req.body.members ?? [])) {
     const uid = Number(m?.userId);
-    if (Number.isFinite(uid)) muon.set(uid, locPhamVi(m?.scopes));
+    if (Number.isFinite(uid)) muon.set(uid, locQuyenThanhVien(m?.scopes));
   }
   // Client cũ không biết phạm vi là gì: người ĐANG là thành viên thì GIỮ NGUYÊN phạm vi đã tick
   // (nếu không, một tab cũ bấm Lưu là âm thầm nới mọi account phụ lên đủ 4 vùng), người MỚI thêm
@@ -2109,7 +2109,7 @@ export async function updateMembers(req: Request) {
   const phamViCu = new Map(quote.members.map((m) => [m.userId, m.scopes]));
   for (const uid of (req.body.memberIds ?? [])) {
     const u = Number(uid);
-    if (Number.isFinite(u) && !muon.has(u)) muon.set(u, locPhamVi(phamViCu.get(u) ?? [...QUOTE_SCOPES]));
+    if (Number.isFinite(u) && !muon.has(u)) muon.set(u, locQuyenThanhVien(phamViCu.get(u) ?? [...QUOTE_SCOPES]));
   }
   muon.delete(quote.createdById); // người tạo xử lý riêng bên dưới, không tick bớt được
 
@@ -2128,7 +2128,7 @@ export async function updateMembers(req: Request) {
   // không bằng phạm vi (src/hnWorkflow.ts saveHn/submitHn), nên bỏ tick ở đây sẽ là một lời hứa
   // sai — màn hình bảo đã khoá mà họ vẫn ghi được qua PUT /:id/hn. Muốn dừng thì GIAO LẠI phần HN.
   if (quote.hnAssigneeId && muon.has(quote.hnAssigneeId) && !muon.get(quote.hnAssigneeId)!.includes("hanoi")) {
-    muon.set(quote.hnAssigneeId, locPhamVi([...muon.get(quote.hnAssigneeId)!, "hanoi"]));
+    muon.set(quote.hnAssigneeId, locQuyenThanhVien([...muon.get(quote.hnAssigneeId)!, "hanoi"]));
   }
 
   const go = quote.members.filter((m) => !muon.has(m.userId)).map((m) => m.userId);
@@ -2160,7 +2160,7 @@ export async function updateMembers(req: Request) {
     const pv = muon.get(uid) ?? [];
     await notify(uid, {
       title: `Bạn được thêm vào báo giá: ${quote.quoteNumber}`,
-      body: `${quote.title} — ${pv.length ? "được sửa: " + pv.map(tenPhamVi).join(", ") : "chỉ xem"}.`,
+      body: `${quote.title} — ${pv.length ? "được sửa: " + locPhamVi(pv).map(tenPhamVi).join(", ") : "chỉ xem"}${pv.includes(QUYEN_CHOT) ? "; được chốt báo giá" : ""}.`,
       link: `/#/quotes/${id}`, resource: "quote", resourceId: id, important: true,
     });
   }

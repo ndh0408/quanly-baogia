@@ -506,12 +506,28 @@ export const TEN_PHAM_VI: Record<string, string> = {
   hanoi: "Giá Hà Nội",
   khach: "Phí khách hàng",
 };
-export const tenPhamVi = (s: string) => TEN_PHAM_VI[s] ?? s;
+
+/**
+ * QUYỀN CHỐT giao cho một thành viên (chủ repo 2026-12-23: "chỗ phần duyệt khi thêm có chức năng có thể đó thêm vào cho
+ * duyệt để có mã code hay chốt"). Nằm chung cột `QuoteMember.scopes` nhưng KHÔNG phải một vùng sửa: không có trong
+ * QUOTE_SCOPES nên "đủ 4 vùng" giữ nguyên nghĩa và người mới thêm mặc định KHÔNG có. Mã dự án vẫn theo người TẠO (src/maDuAn.ts).
+ */
+export const QUYEN_CHOT = "chot";
+export const tenPhamVi = (s: string) => (s === QUYEN_CHOT ? "Chốt báo giá" : TEN_PHAM_VI[s] ?? s);
 
 /** Lọc input người dùng về đúng tập vùng hợp lệ, bỏ trùng, giữ thứ tự khai báo. */
 export function locPhamVi(x: unknown): QuoteScope[] {
   const co = new Set(Array.isArray(x) ? x.map(String) : []);
   return QUOTE_SCOPES.filter((s) => co.has(s));
+}
+
+/**
+ * Như `locPhamVi`, giữ thêm QUYỀN CHỐT — cho mọi đường GHI hàng thành viên. Chốt đòi có "Báo giá chính": hộp chốt ghi ý kiến
+ * khách từng trang (việc của vùng main) và con số đó thành doanh thu.
+ */
+export function locQuyenThanhVien(x: unknown): string[] {
+  const vung = locPhamVi(x);
+  return vung.includes("main") && Array.isArray(x) && x.map(String).includes(QUYEN_CHOT) ? [...vung, QUYEN_CHOT] : vung;
 }
 
 /** Một hàng thành viên như mọi chỗ đọc nó: model tường minh (userId), hoặc dạng cũ (id/số). */
@@ -545,11 +561,22 @@ export function quoteScopesFor(
  * Ba việc họ KHÔNG được làm dù có đủ 4 vùng, vì cả ba mang báo giá RA KHỎI tầm chủ: nhân bản (bản
  * sao đứng tên người bấm + mang mã dự án của họ), chốt/huỷ deal (trạng thái terminal, rơi vào KPI
  * của chủ), và giao/duyệt phần Hà Nội (giao phần HN THÊM NGƯỜI vào danh sách thành viên).
+ * Riêng CHỐT thì chủ giao được cho từng người (QUYEN_CHOT, `duocChotBaoGia`); không chốt / chia lại hóa đơn vẫn của chủ.
  */
 export function laAccountPhu(session: SessionLike, quote: { createdById?: number | null; members?: MemberLike[] } | null | undefined) {
   if (!quote || quote.createdById === session?.userId) return false;
   if (can(session, "quote:update:all")) return false;
   return quoteScopesFor(session, quote) !== null;
+}
+
+/**
+ * Được bấm "Khách chốt cả báo giá": chủ / quote:update:all, hoặc thành viên được chủ tick quyền chốt. Chỉ trả lời phần
+ * TƯ CÁCH trên báo giá — nơi gọi vẫn kiểm `quote:send` và canOnQuote("update"). Hàng thành viên đọc thiếu `scopes` = KHÔNG.
+ */
+export function duocChotBaoGia(session: SessionLike, quote: { createdById?: number | null; members?: MemberLike[] } | null | undefined) {
+  if (!laAccountPhu(session, quote)) return true;
+  const row: any = quote?.members?.find((m: any) => memberUserId(m) === session.userId);
+  return Array.isArray(row?.scopes) && row.scopes.includes("main") && row.scopes.includes(QUYEN_CHOT);
 }
 
 export function canOnQuote(

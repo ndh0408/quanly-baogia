@@ -420,7 +420,7 @@ router.put(
       memberIds: z.array(z.coerce.number().int().positive()).max(50).default([]),
       members: z.array(z.object({
         userId: z.coerce.number().int().positive(),
-        scopes: z.array(z.enum(["main", "hcm", "hanoi", "khach"])).max(4).default([]),
+        scopes: z.array(z.enum(["main", "hcm", "hanoi", "khach", "chot"])).max(5).default([]),   // "chot" = quyền chốt (permissions.QUYEN_CHOT)
       })).max(50).optional(),
     }),
   }),

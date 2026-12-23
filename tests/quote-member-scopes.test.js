@@ -219,6 +219,63 @@ describe.runIf(dbAvailable)("PUT /api/quotes/:id/members + phạm vi khi account
     expect((await docBaoGia()).status).toBe("draft");
   });
 
+  it("QUYỀN CHỐT: chủ tick 'chot' thì account phụ chốt được, mã dự án theo NGƯỜI TẠO; vẫn không huỷ deal / chia lại hóa đơn", async () => {
+    const chu = await dangNhap(chuU), phu = await dangNhap(phuU);
+    await prisma.user.update({ where: { id: chuU.id }, data: { projectCode: `${PREFIX}CHU` } });
+    await prisma.user.update({ where: { id: phuU.id }, data: { projectCode: `${PREFIX}PHU` } });
+    const goc = (await chu.get(`/api/quotes/${quoteId}`)).body;
+    const tao = await chu.post("/api/quotes").send({
+      title: `${TAG} chốt hộ`, companyId, toCompany: "K", vatPercent: 8,
+      sheets: [1, 2].map((i) => ({ name: `T${i}`, order: i, templateId: goc.sheets[0].templateId, items: [{ kind: "item", name: "A", quantity: 1, unitPrice: 1000 * i, order: 0 }] })),
+    });
+    expect(tao.status, JSON.stringify(tao.body)).toBe(201);
+    const id = tao.body.id;
+    const giao = (scopes) => chu.put(`/api/quotes/${id}/members`).send({ members: [{ userId: phuU.id, scopes }], memberIds: [phuU.id] });
+    const pv = async () => (await prisma.quoteMember.findUnique({ where: { quoteId_userId: { quoteId: id, userId: phuU.id } } })).scopes;
+    const chot = (them = {}) => phu.post(`/api/quotes/${id}/mark-converted`).send(them);
+
+    expect((await giao(["main", "hcm", "hanoi", "khach"])).status).toBe(200);
+    const chua = await chot();
+    expect([chua.status, chua.body.error]).toEqual([403, expect.stringContaining("Được chốt báo giá")]);
+    // Chốt ghi ý kiến khách + doanh thu: không có "Báo giá chính" thì quyền chốt không được lưu.
+    expect((await giao(["hanoi", "chot"])).status).toBe(200);
+    expect(await pv()).toEqual(["hanoi"]);
+    expect((await chot()).status).toBe(403);
+
+    expect((await giao(["chot", "main"])).status).toBe(200);
+    expect(await pv()).toEqual(["main", "chot"]);
+    expect((await chu.get("/api/quotes/assignable-users")).body.data.find((u) => u.id === phuU.id).coTheChot).toBe(true);
+    // Tab chạy bản cũ chỉ gửi memberIds → giữ nguyên quyền đã tick, không nới cũng không mất.
+    expect((await chu.put(`/api/quotes/${id}/members`).send({ memberIds: [phuU.id] })).status).toBe(200);
+    expect(await pv()).toEqual(["main", "chot"]);
+    // "chot" KHÔNG phải vùng sửa: chỉ có main thì bảng nội bộ vẫn khoá, và không tự thêm người / tự nới quyền được.
+    expect((await phu.put(`/api/quotes/${id}/members`).send({ members: [{ userId: phuU.id, scopes: ["main", "hcm", "chot"] }] })).status).toBe(403);
+    expect((await phu.post(`/api/quotes/${id}/mark-lost`).send({ reason: "thử" })).status, "không chốt vẫn là việc của chủ").toBe(403);
+
+    // Hộp chốt gửi kèm phép chia hóa đơn — người được giao quyền chốt chia được ngay lúc đó.
+    const ids = (await phu.get(`/api/quotes/${id}`)).body.sheets.map((s) => s.id);
+    const r = await chot({ invoiceSplit: ids.map((sheetId) => ({ sheetId, group: 1, hold: null })) });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.status).toBe("converted");
+    expect(r.body.projectCode, "mã theo người TẠO, không theo người bấm").toContain(`${PREFIX}CHU`);
+    expect(r.body.createdById).toBe(chuU.id);
+    expect(r.body.sheets.map((s) => s.invoiceGroup)).toEqual([1, 1]);
+    const nk = await prisma.auditEvent.findFirst({ where: { action: "quote.convert", resourceId: String(id) } });
+    expect(nk.actorId, "nhật ký ghi đúng người bấm").toBe(phuU.id);
+    expect((await phu.put(`/api/quotes/${id}/invoice-split`).send({ sheets: ids.map((sheetId) => ({ sheetId, group: null, hold: null })) })).status, "chia LẠI sau khi chốt là việc của chủ").toBe(403);
+  });
+
+  it("có tick 'chot' mà tài khoản không có quyền gửi / chốt báo giá (quote:send) → vẫn 403", async () => {
+    const hash = await bcrypt.hash(PWD, 4);
+    const u = await prisma.user.create({ data: { username: `${TAG}-kgui`, displayName: `${TAG} kgui`, role: "manager", passwordHash: hash, permissions: [P.QUOTE_READ_OWN, P.QUOTE_UPDATE_OWN] } });
+    const chu = await dangNhap(chuU);
+    expect((await chu.get("/api/quotes/assignable-users")).body.data.find((x) => x.id === u.id).coTheChot).toBe(false);
+    expect((await datPhamVi(chu, [{ userId: u.id, scopes: ["main", "chot"] }])).status).toBe(200);
+    expect((await (await dangNhap(u)).post(`/api/quotes/${quoteId}/mark-converted`).send({})).status).toBe(403);
+    expect((await docBaoGia()).status).toBe("draft");
+    expect((await datPhamVi(chu, [{ userId: phuU.id, scopes: ["hanoi"] }])).status).toBe(200);
+  });
+
   it("không tick vùng nào = CHỈ XEM: đọc được, Lưu thì 403", async () => {
     expect((await datPhamVi(await dangNhap(chuU), [{ userId: phuU.id, scopes: [] }])).status).toBe(200);
     const phu = await dangNhap(phuU);

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, isPreviewMode, QUOTE_SCOPES, TEN_PHAM_VI, type Me, type QuoteFull, type EditorCompany, type EditorTemplate, type QuoteVersion, type AssignableUser, type QuoteScope, type QuoteMemberLite, type Customer } from "../lib/api";
+import { api, ApiError, isPreviewMode, QUOTE_SCOPES, type QuyenThanhVien, type Me, type QuoteFull, type EditorCompany, type EditorTemplate, type QuoteVersion, type QuoteScope, type Customer } from "../lib/api";
 import { toast, confirmModal, promptModal, useEscClose, modalChotBaoGia, toLocalInputDate } from "../lib/ui";
 import { xuatBaoGia } from "../lib/exportQuote";
+import { HopThanhVien } from "../components/HopThanhVien";
 import * as M from "../lib/quoteMath";
 import { type ItemK, nextK } from "../lib/gridShared";
 import { GridTable } from "../components/GridTable";
@@ -731,10 +732,12 @@ export function QuoteEditorPage({ me, quoteId, isNew }: { me: Me; quoteId?: numb
   // Đây là BẢN SAO của luật ở server (quoteScopesFor + updateQuote); server vẫn là nơi chốt, đây
   // chỉ để người dùng không gõ nửa tiếng rồi mới nhận 403.
   const laChu = isNew || q.createdById === me.id || hasPerm("quote:update:all");
-  const phamVi: QuoteScope[] = laChu ? [...QUOTE_SCOPES] : ((q.members || []).find((m) => m.id === me.id)?.scopes ?? [...QUOTE_SCOPES]);
+  const phamVi: QuyenThanhVien[] = laChu ? [...QUOTE_SCOPES] : ((q.members || []).find((m) => m.id === me.id)?.scopes ?? [...QUOTE_SCOPES]);
   const coScope = (c: QuoteScope) => editable && phamVi.includes(c);
   const suaMain = coScope("main");
   const laPhu = !laChu && !!(q.members || []).some((m) => m.id === me.id);
+  // Thành viên được chủ tick "Được chốt báo giá" (bản sao duocChotBaoGia ở máy chủ). Không chốt / chia lại hóa đơn vẫn của chủ.
+  const duocChot = !laPhu || (phamVi.includes("main") && phamVi.includes("chot"));
   // Bảng Hà Nội cấp báo giá. Mutate TẠI CHỖ như mọi state khác của editor (qRef giữ object).
   if (!Array.isArray(q.hnTables)) q.hnTables = [];
   const hnTables = q.hnTables as HnTable[];
@@ -1660,7 +1663,8 @@ Lý do (không bắt buộc):`,
           <div className="dock-slot" ref={setODock} />
           {coSuaGiDo && <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? "Đang lưu…" : "Lưu"}</button>}
           {/* Chốt/huỷ deal là trạng thái TERMINAL không đảo lại được và rơi vào KPI của chủ báo
-              giá → account phụ không thấy hai nút này (server cũng 403, xem markConverted/markLost). */}
+              giá → account phụ không thấy hai nút này, trừ nút CHỐT khi chủ đã giao quyền chốt
+              (`duocChot`; server cũng 403, xem markConverted/markLost). */}
           {/* ── NHÃN PHẢI NÓI RÕ PHẠM VI ─────────────────────────────────────────
               Ngay phía trên lưới có cặp nút "✓ Khách duyệt / ✗ Không duyệt" cho RIÊNG sheet đang
               mở, kèm nhãn ghi rõ tên sheet. Cặp nút dưới đây áp cho CẢ BÁO GIÁ (mọi sheet) và
@@ -1669,7 +1673,7 @@ Lý do (không bắt buộc):`,
               "Khách", cùng ✓ xanh / ✗ đỏ, cách nhau một màn hình cuộn. Người dùng vừa duyệt xong
               sheet "Banner" rất dễ bấm tiếp nút dưới mà tưởng vẫn đang thao tác trên sheet đó —
               và đó là một thao tác KHÔNG lùi được. */}
-          {!isNew && !laPhu && !["converted", "lost"].includes(q.status) && hasPerm("quote:send") && (
+          {!isNew && duocChot && !["converted", "lost"].includes(q.status) && hasPerm("quote:send") && (
             <button
               className="btn btn-success"
               onClick={convert}
@@ -1719,7 +1723,7 @@ Lý do (không bắt buộc):`,
       )}
       {versions && <VersionsModal quoteId={q.id} versions={versions} onClose={() => setVersions(null)} />}
       {chiaOpen && <HopChiaHoaDon q={baoGiaChoHoaDon(q)} onClose={() => setChiaOpen(false)} onSaved={daChiaXong} onDaLamLai={daLamLai} />}
-      {membersOpen && <MembersModal quoteId={q.id} createdById={q.createdById} current={q.members || []} onClose={() => setMembersOpen(false)} onSaved={(ms) => { q.members = ms; setMembersOpen(false); redraw(); }} />}
+      {membersOpen && <HopThanhVien quoteId={q.id} createdById={q.createdById} current={q.members || []} onClose={() => setMembersOpen(false)} onSaved={(ms) => { q.members = ms; setMembersOpen(false); redraw(); }} />}
       {khOpen && <CustomerPicker chonId={q.customerId != null ? Number(q.customerId) : null} onClose={() => setKhOpen(false)} onPick={chonKhach} />}
     </div>
   );
@@ -1817,90 +1821,6 @@ function VersionsModal({ quoteId, versions, onClose }: { quoteId: number; versio
           )}
         </div>
         <div className="modal-foot"><button className="btn btn-primary" onClick={onClose}>Đóng</button></div>
-      </div>
-    </div>
-  );
-}
-
-const ROLE_LABEL_FULL: Record<string, string> = { admin: "Quản trị (Giám đốc)", manager: "Account", account_hn: "Account Hà Nội", hr: "Nhân sự (HR)", accountant: "Kế toán" };
-function MembersModal({ quoteId, createdById, current, onClose, onSaved }: { quoteId: number; createdById?: number; current: QuoteMemberLite[]; onClose: () => void; onSaved: (members: QuoteMemberLite[]) => void }) {
-  useEscClose(onClose); // ESC đóng — đồng bộ với 12 modal còn lại của app
-  const [users, setUsers] = useState<AssignableUser[] | null>(null);
-  // Map người → PHẠM VI được sửa. Vắng mặt trong map = không phải thành viên.
-  // `scopes` RỖNG là giá trị hợp lệ (chỉ xem) nên phải phân biệt với "không có khoá" — rút gọn
-  // thành `m.scopes || [...]` là mỗi lần mở modal lại âm thầm mở lại quyền sửa cho họ.
-  const [sel, setSel] = useState<Record<number, QuoteScope[]>>(() =>
-    Object.fromEntries((current || []).filter((m) => m.id !== createdById).map((m) => [m.id, m.scopes ?? [...QUOTE_SCOPES]])));
-  const [saving, setSaving] = useState(false);
-  useEffect(() => { api.assignableUsers().then((r) => setUsers(r.data)).catch(() => setUsers([])); }, []);
-  const laTV = (id: number) => id === createdById || sel[id] !== undefined;
-  const toggle = (id: number) => {
-    if (id === createdById) return;
-    setSel((s) => {
-      const moi = { ...s };
-      if (moi[id] !== undefined) delete moi[id];
-      else moi[id] = [...QUOTE_SCOPES];   // vừa thêm → tick sẵn HẾT (giữ đúng hành vi trước đây)
-      return moi;
-    });
-  };
-  const togglePhamVi = (id: number, c: QuoteScope) => {
-    if (id === createdById) return;
-    setSel((s) => {
-      const cu = s[id];
-      if (cu === undefined) return s;
-      const co = cu.includes(c);
-      return { ...s, [id]: QUOTE_SCOPES.filter((x) => (x === c ? !co : cu.includes(x))) };
-    });
-  };
-  const save = async () => {
-    setSaving(true);
-    try {
-      const r = await api.setMembers(quoteId, Object.entries(sel).map(([id, scopes]) => ({ userId: Number(id), scopes })));
-      toast("Đã lưu thành viên", "success");
-      onSaved(r.members);
-    } catch (ex) { toast(ex instanceof ApiError ? ex.message : "Lỗi", "error"); setSaving(false); }
-  };
-  // Danh sách vẽ ra = người CHỌN ĐƯỢC (assignable-users, chỉ tài khoản còn hoạt động) CỘNG những
-  // người ĐANG là thành viên mà không còn trong đó — tức tài khoản đã bị khoá. Từ 2026-09-15 khoá
-  // tài khoản KHÔNG còn xoá phân công (phạm vi là cấu hình thật, mất là không dựng lại được), nên
-  // nếu chỉ vẽ theo assignable-users thì họ vô hình: chủ báo giá không thấy, không gỡ được, mà mỗi
-  // lần bấm Lưu modal vẫn gửi họ lên — phân công mắc kẹt vĩnh viễn.
-  const dsVe: AssignableUser[] = users === null ? [] : [
-    ...users,
-    ...(current || []).filter((m) => !users.some((u) => u.id === m.id))
-      .map((m) => ({ id: m.id, displayName: `${m.displayName || m.username || "#" + m.id} (đã khoá)`, role: m.role, title: null, senderName: null, coTheLamPhu: true })),
-  ];
-  return (
-    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Thành viên phụ trách">
-        <div className="modal-head"><h3>Thành viên phụ trách</h3><button className="icon-btn" onClick={onClose} aria-label="Đóng">✕</button></div>
-        <div className="modal-body">
-          <p className="muted" style={{ marginTop: 0 }}>Người được thêm THẤY TOÀN BỘ báo giá này, còn SỬA thì chỉ trong phần bạn tick. Không tick ô nào = chỉ xem. Báo giá vẫn đứng tên bạn: họ không nhân bản, không chốt deal, không đổi &quot;Người gửi&quot; được.</p>
-          {!users ? <div className="skeleton-wrap">{Array.from({ length: 4 }).map((_, i) => <div className="skeleton-row" key={i} />)}</div> : (
-            <div className="list-wrap">{dsVe.map((u) => { const isCreator = u.id === createdById; const tv = laTV(u.id); const khongDung = u.coTheLamPhu === false && !isCreator; return (
-              <div key={u.id} style={{ padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: isCreator || khongDung ? "default" : "pointer" }}>
-                  <input name="thanhVien" type="checkbox" checked={isCreator || tv} disabled={isCreator || khongDung} onChange={() => toggle(u.id)} />
-                  <span>{u.displayName}<span className="muted"> · {ROLE_LABEL_FULL[u.role || ""] || u.role}{u.title ? " · " + u.title : ""}{isCreator ? " — người tạo" : ""}</span></span>
-                </label>
-                {/* Thêm tài khoản KHÔNG có quyền xem báo giá là vô tác dụng hoàn toàn im lặng (tư
-                    cách thành viên không tự cấp quyền — xem canOnQuote ở server). Nói ra trước. */}
-                {khongDung && <div className="muted" style={{ fontSize: 12, paddingLeft: 24 }}>Tài khoản này chưa có quyền xem báo giá nên thêm vào cũng không thấy gì. Nhờ quản trị cấp &quot;Xem báo giá của mình&quot; trước.</div>}
-                {tv && !isCreator && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, paddingLeft: 24, marginTop: 2 }}>
-                    {QUOTE_SCOPES.map((c) => (
-                      <label key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, cursor: "pointer" }}>
-                        <input name="phamVi" type="checkbox" checked={(sel[u.id] || []).includes(c)} onChange={() => togglePhamVi(u.id, c)} />
-                        <span>{TEN_PHAM_VI[c]}</span>
-                      </label>
-                    ))}
-                    {(sel[u.id] || []).length === 0 && <span className="muted" style={{ fontSize: 12 }}>— chỉ xem</span>}
-                  </div>
-                )}
-              </div>); })}</div>
-          )}
-        </div>
-        <div className="modal-foot"><button className="btn" onClick={onClose}>Hủy</button><button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? "Đang lưu…" : "Lưu"}</button></div>
       </div>
     </div>
   );

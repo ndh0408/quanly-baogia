@@ -69,3 +69,57 @@ describe("màn soạn — mã dự án / NHÁP", () => {
     expect(t).not.toContain("cấp khi khách chốt");
   });
 });
+
+// Chủ repo 2026-12-23: thành viên phụ trách được giao quyền chốt thì chốt được để ra mã dự án (mã theo người tạo).
+describe("quyền chốt của thành viên", () => {
+  const CHAU = { id: 14, username: "c", displayName: "Châu", role: "manager", permissions: ["quote:send", "quote:update:own", "quote:read:own"] };
+  const voi = (scopes: string[]) => { h.over = { members: [{ id: 14, displayName: "Châu", role: "manager", scopes }] }; };
+  const nut = (chu: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes(chu));
+  const moVoi = async (me: unknown) => {
+    hop = document.createElement("div"); document.body.appendChild(hop); root = createRoot(hop);
+    await act(async () => { root!.render(<QuoteEditorPage me={me as never} quoteId={11} isNew={false} />); });
+    await cho(20);
+  };
+
+  it("thành viên chỉ có vùng sửa → không thấy nút chốt; được tick 'chot' → thấy nút chốt, vẫn không thấy nút không chốt", async () => {
+    voi(["main", "hcm", "hanoi", "khach"]); await moVoi(CHAU);
+    expect([nut("Khách chốt cả báo giá"), nut("Khách không chốt")]).toEqual([undefined, undefined]);
+    act(() => root!.unmount()); hop!.remove();
+    voi(["main", "chot"]); await moVoi(CHAU);
+    expect(nut("Khách chốt cả báo giá")).toBeTruthy();
+    expect(nut("Khách không chốt")).toBeUndefined();
+  });
+
+  it("hộp Thành viên phụ trách: người đang phụ trách tách khỏi ô thêm người; tìm không dấu; bật / tắt quyền rồi Lưu", async () => {
+    const { api } = await import("../lib/api") as unknown as { api: Record<string, ReturnType<typeof vi.fn>> };
+    const dong = Array.from({ length: 60 }, (_, i) => ({ id: 100 + i, displayName: `Người ${i}`, role: "manager", coTheLamPhu: true, coTheChot: true }));
+    api.assignableUsers.mockImplementation(async () => ({ data: [{ id: 1, displayName: "A", role: "admin" }, { id: 14, displayName: "Minh Châu", role: "manager", coTheLamPhu: true, coTheChot: true }, { id: 15, displayName: "Vân", role: "manager", coTheLamPhu: true, coTheChot: false }, { id: 16, displayName: "Kế toán Hồng", role: "accountant", coTheLamPhu: false, coTheChot: false }, ...dong] }));
+    api.setMembers.mockImplementation(async () => ({ members: [] }));
+    h.over = { members: [{ id: 15, displayName: "Vân", role: "manager", scopes: ["hanoi"] }, { id: 77, displayName: "Đã nghỉ", role: "manager", scopes: [] }] };
+    await moVoi(ME);
+    await act(async () => { document.querySelector<HTMLButtonElement>(".kebab-btn")!.click(); });
+    await act(async () => { nut("Thành viên phụ trách")!.click(); }); await cho(20);
+    const the = (ten: string) => [...document.querySelectorAll<HTMLElement>(".tv-the")].find((x) => x.textContent!.includes(ten))!;
+    const q = (ten: string, chu: string) => [...the(ten).querySelectorAll<HTMLButtonElement>(".tv-q")].find((x) => x.textContent!.includes(chu))!;
+    const bat = (ten: string) => [...the(ten).querySelectorAll('.tv-q[aria-pressed="true"]')].map((x) => x.textContent!.trim());
+    const bam = async (x: HTMLElement) => { await act(async () => { x.click(); }); };
+    expect([...document.querySelectorAll(".tv-the strong")].map((x) => x.textContent), "chỉ người đang phụ trách, không phải cả công ty").toEqual(["Vân", "Đã nghỉ", "A"]);
+    expect(the("Đã nghỉ").textContent, "tài khoản khoá vẫn hiện để gỡ được").toContain("đã khoá");
+    expect(the("Đã nghỉ").textContent).toContain("Chỉ xem");
+    expect(q("Vân", "Được chốt").disabled, "không có quyền gửi báo giá thì không giao chốt được").toBe(true);
+    const tim = async (v: string) => { const o = document.querySelector<HTMLInputElement>('input[name="timThanhVien"]')!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(o, v); o.dispatchEvent(new Event("input", { bubbles: true })); }); };
+    await tim("ke toan"); expect(document.querySelector(".tv-chon")!.textContent).toContain("Chưa có quyền xem báo giá");
+    expect(document.querySelectorAll(".tv-chon button").length).toBe(0);
+    await tim("da nghi"); expect(document.querySelector(".tv-chon")!.textContent, "đã có bên kia thì nói vậy, không báo không tìm thấy").toContain("Đã nghỉ đang phụ trách rồi");
+    await tim("chau"); expect([...document.querySelectorAll(".tv-chon strong")].map((x) => x.textContent)).toEqual(["Minh Châu"]);
+    await bam(document.querySelector<HTMLButtonElement>(".tv-chon button")!);
+    expect(bat("Minh Châu"), "người mới: đủ 4 phần sửa, CHƯA có quyền chốt").toEqual(["Báo giá chính", "Chi phí HCM", "Giá Hà Nội", "Phí khách hàng"]);
+    await bam(q("Minh Châu", "Báo giá chính")); await bam(q("Minh Châu", "Phí khách")); await bam(q("Minh Châu", "Được chốt"));
+    expect(bat("Minh Châu"), "bật chốt kéo theo Báo giá chính").toEqual(["Báo giá chính", "Chi phí HCM", "Giá Hà Nội", "Được chốt báo giá để ra mã"]);
+    await bam(q("Minh Châu", "Báo giá chính")); expect(bat("Minh Châu"), "tắt Báo giá chính thì mất quyền chốt").toEqual(["Chi phí HCM", "Giá Hà Nội"]);
+    await bam(q("Minh Châu", "Được chốt"));
+    await bam(the("Đã nghỉ").querySelector<HTMLButtonElement>(".tv-go")!);
+    await bam([...document.querySelectorAll<HTMLButtonElement>(".tv-hop .modal-foot button")].find((b) => b.textContent === "Lưu")!);
+    expect(api.setMembers).toHaveBeenCalledWith(11, [{ userId: 14, scopes: ["main", "hcm", "hanoi", "chot"] }, { userId: 15, scopes: ["hanoi"] }]);
+  });
+});
