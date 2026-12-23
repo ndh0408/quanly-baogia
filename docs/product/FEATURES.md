@@ -6,7 +6,7 @@ lại stack, cách dựng máy, bảng lệnh npm hay cây thư mục — nhữn
 - [README.md](../../README.md) — công nghệ và hai bài toán khó của sản phẩm
 - [docs/development/SETUP.md](../development/SETUP.md) — dựng môi trường, bảng npm script
 - [docs/architecture/ARCHITECTURE.md](../architecture/ARCHITECTURE.md) — hệ thống ghép lại thế nào
-- [docs/product/ROLES_PERMISSIONS.md](ROLES_PERMISSIONS.md) — ai được gọi endpoint nào (149 endpoint)
+- [docs/product/ROLES_PERMISSIONS.md](ROLES_PERMISSIONS.md) — ai được gọi endpoint nào (150 endpoint)
 
 QuanLY là **công cụ nội bộ** của Gia Nguyễn / Colorfull. Không có khách hàng ngoài,
 không có gói cước, không có self-service đăng ký: tài khoản do admin mời.
@@ -321,6 +321,7 @@ chọn dùng chung với bước 3 của "Tạo báo giá mới": `web/src/compo
 | Đầu ra | Endpoint | Ghi chú |
 |---|---|---|
 | **Excel** `.xlsx` | `GET /api/export/:id.xlsx` | đổ dữ liệu vào **file mẫu thật của công ty** — giữ logo, font, viền, ô gộp |
+| **Excel phần Hà Nội** | `GET /api/export/hn/:id.xlsx` | Account HN tải phần của chính họ — xem mục 3 |
 | **PDF** | `GET /api/export/:id.pdf` | pdfkit, toán tiền lặp lại **y hệt** Excel/lưới |
 | **Hợp đồng dịch vụ** `.docx` | `GET /api/personnel/:id/contract` | sinh từ `templates/hd-dichvu-template.docx` cho hồ sơ nhân sự |
 
@@ -372,6 +373,9 @@ Quản lý giao  →  Account HN điền  →  Gửi duyệt  →  Quản lý du
   các menu Tổng quan / Tạo báo giá / Quản lý dự án đều bị ẩn **và bị chặn ở server**
   (không phải chỉ ẩn menu).
 - Màn điền có nhiều **sheet Hà Nội** dạng tab, mỗi sheet chọn mẫu riêng, tổng gộp mọi sheet.
+- **Tải Excel** (từ 2026-12-23): nút "⬇ Tải Excel" cạnh "Nhập từ Excel" cho ra tệp phần Hà Nội (bản đã lưu) theo đúng mẫu cột
+  của từng sheet, nhiều sheet thì có tab tổng ở đầu; nạp lại được. Tệp không có thông tin khách, VAT hay chỗ ký, và tổng
+  bằng số trên màn hình (không nhân Số Lượng nhóm). Mã: [`src/excelHaNoi.ts`](../../src/excelHaNoi.ts).
 - Cột riêng của họ: Người giao · Số sheet HN · Tổng HN · trạng thái HN.
 
 Mã: [`src/hnWorkflow.ts`](../../src/hnWorkflow.ts), màn hình
@@ -615,7 +619,7 @@ ghi đè ở hai mức:
 
 Cả hai được resolve lại **mỗi request** từ CSDL. Vì vậy **đừng đọc bảng vai trò như
 một danh sách cố định** — nguồn sự thật là
-[`src/permissions.ts`](../../src/permissions.ts) và ma trận đầy đủ 149 endpoint ở
+[`src/permissions.ts`](../../src/permissions.ts) và ma trận đầy đủ 150 endpoint ở
 [ROLES_PERMISSIONS.md](ROLES_PERMISSIONS.md), có
 `scripts/ci/endpoint-inventory.mjs --check` đối chiếu ở CI.
 
@@ -624,7 +628,7 @@ một danh sách cố định** — nguồn sự thật là
 | Vai trò trong mã | Nhãn trên giao diện | Ý định |
 |---|---|---|
 | `admin` | Quản trị | toàn quyền; duyệt hàng nội bộ, ký mọi chứng từ, xác nhận hồ sơ nhân sự đã ký |
-| `manager` | Account | làm báo giá của mình + báo giá được thêm làm thành viên; chốt/không-chốt theo khách; xem dự án của mình |
+| `manager` | Account | làm báo giá của mình + báo giá được thêm làm thành viên; chốt/không-chốt theo khách (báo giá của người khác thì chỉ chốt được khi chủ tick "Được chốt báo giá"); xem dự án của mình |
 | `account_hn` | Account HN | **chỉ** điền giá Hà Nội của báo giá được giao |
 | `hr` | Nhân sự | **chỉ xem** hồ sơ nhân sự |
 | `accountant` | Kế toán | xem hồ sơ nhân sự + đánh dấu thanh toán + ghi chú kế toán; nhập hoá đơn đầu ra; ở trang Hóa đơn đầu vào gửi lệnh chi, thanh toán khi đã duyệt, đính ảnh chứng từ, ghi chú; **chỉ xem** báo giá khách đã chốt |

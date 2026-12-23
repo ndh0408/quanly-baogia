@@ -1,4 +1,4 @@
-# Ma trận phân quyền — toàn bộ 149 endpoint
+# Ma trận phân quyền — toàn bộ 150 endpoint
 
 Chốt ngày 2026-08-11, nhánh `feat/venue-suggest`. Phụ lục của [docs/archive/audits/SECURITY_AUDIT_2026-08.md](../archive/audits/SECURITY_AUDIT_2026-08.md).
 
@@ -24,6 +24,7 @@ Chốt ngày 2026-08-11, nhánh `feat/venue-suggest`. Phụ lục của [docs/ar
 > thêm hai route kế toán của trang Hóa đơn đầu vào (`PUT /input-invoices/:quoteId/:side/:rid`, `GET …/proof`)
 > — tích "đã chi" + ảnh chứng từ chuyển từ màn soạn báo giá sang kế toán.
 >
+> Từ 149 lên 150 ngày 2026-12-23: thêm `GET /export/hn/:id.xlsx` (Account HN tải Excel phần Hà Nội của họ).
 > Từ 147 lên 149 ngày 2026-12-22: thêm `PUT /quotes/input-invoices/duyet-chi` (duyệt / không duyệt / bỏ duyệt lệnh
 > chi) và `GET /personnel/hdns-cho` (hàng chứng từ HĐNS chưa lập đủ hồ sơ nhân sự).
 >
@@ -92,7 +93,7 @@ Middleware áp cho **mọi** `/api/*`, theo đúng thứ tự trong `src/app.ts`
 | PUT | `/:id/hn` | ✓ | `quote:hn:fill` | được-giao | `hnAssigneeId === me` | khoá THEO HÀNG: hàng đã gửi / đã duyệt sửa / xoá → 409 `hang-hn-da-khoa`, trạng thái hàng lấy lại từ CSDL (payload không đổi được) · hàng HN ĐÃ CHI không biến mất qua Lưu → 400 `hang-da-chi` · hàng đã trả thiếu `rid` → 400 `hang-da-chi-thieu-ma` | $ | `hddv-luu-khong-mat-khoan-chi` · `hddv-rid-trung` | OK |
 | POST | `/:id/hn/submit` | ✓ | `quote:hn:fill` | được-giao | `hnAssigneeId === me` + còn là thành viên | gửi TỪNG HÀNG (`rids`) hoặc mọi hàng đang làm / bị trả; không còn hàng hợp lệ → 400 · khoá Quote, không bump `updatedAt` · một thông báo / lần gửi | — | `hn-duyet-tung-hang` | OK |
 | POST | `/:id/hn/review` | ✓ | `quote:hn:manage` | own | `canOnQuote(update)` · không phải account phụ · **Account HN được giao không tự duyệt** | `approve` / `reject` (kèm lý do) / `unapprove` theo hàng (`rids`; vắng = mọi hàng đang chờ, bỏ duyệt bắt buộc chọn) · kiểm-rồi-ghi dưới khoá Quote (lượt chen → 400 / 409) · không bump `updatedAt` · một thông báo / lần | — | `hn-duyet-tung-hang` · `zm-hn-review-atomic` | OK |
-| POST | `/:id/mark-converted` | ✓ | `quote:send` | all/own | `canOnQuote(update)` | CAS chống đua terminal · **account phụ 403** · thân tuỳ chọn `invoiceSplit` (phép chia sheet → hóa đơn, cùng luật `/:id/invoice-split`) áp **trong cùng transaction** — chia lỗi (400 / 409) thì không chốt · audit `quote.invoice.split` (`luc: "chot"`) | $ | `quotes.workflow` · `hoa-don-chia-sheet` | OK |
+| POST | `/:id/mark-converted` | ✓ | `quote:send` | all/own | `canOnQuote(update)` | CAS chống đua terminal · **account phụ 403 trừ khi chủ tick "Được chốt báo giá"** (`QuoteMember.scopes` có `chot` + `main` — `duocChotBaoGia`) · thân tuỳ chọn `invoiceSplit` (phép chia sheet → hóa đơn, cùng luật `/:id/invoice-split`) áp **trong cùng transaction** — chia lỗi (400 / 409) thì không chốt · audit `quote.invoice.split` (`luc: "chot"`) | $ | `quotes.workflow` · `hoa-don-chia-sheet` | OK |
 | POST | `/:id/mark-lost` | ✓ | `quote:send` | all/own | `canOnQuote(update)` | CAS chống đua terminal · **account phụ 403** | — | `quotes.workflow` | OK |
 | GET | `/:id/versions` | ✓ | `quote:read:*` | all/own | `loadAuthorizedQuote` | — | $ | — | OK |
 | GET | `/:id/versions/:v` | ✓ | `quote:read:*` | all/own | `loadAuthorizedQuote` | — | $ | — | OK |
@@ -258,6 +259,7 @@ từng người) thì KHÔNG tự nhận `invoice:input:pay` — ghi đè thay h
 | POST | `/mfa/setup` · `/enable` · `/disable` | ✓ | — | self | **đòi mật khẩu** (step-up) | limiter 10/15ph theo tài khoản; TOTP chống replay; mã dự phòng dùng-một-lần | SEC | `mfa.test.js` | OK |
 | GET | `/stream/events` | ✓ | — | self | kênh theo `userId` | không nén (SSE) | — | — | OK |
 | POST | `/stream/presence` | ✓ | — | own | `canOnQuote(read)` | **gửi có địa chỉ**, không phát tán toàn hệ thống | PII | — | **VÁ** |
+| GET | `/export/hn/:id.xlsx` | ✓ | `quote:hn:fill` | own | `canOnQuote(read)` | Account HN tải **phần Hà Nội của họ** — chỉ `hnTables`, không khách / người gửi / giá bán (`src/excelHaNoi.ts`) · cùng trần + limiter dòng dưới · audit `quote.export.hn` | $ | `quote-hn-cap-bao-gia` | OK |
 | GET | `/export/:id.xlsx` · `:id.pdf` | ✓ | `quote:export` | all/own | `canOnQuote(read)` | trần 100 sheet / 20k dòng · limiter 30/ph · `no-store` | $ | — | OK |
 | POST | `/quotes/:id/export` (async) | ✓ | `quote:export` | all/own | `canOnQuote(read)` | — | $ | — | OK |
 | GET | `/jobs/:queue/:id` | ✓ | — | own | chỉ người đặt job **hoặc** (`quote:read:all` **+** `quote:export`) | **chỉ mở queue `export`** ³ · `url` trả về là đường cùng origin `…/file` | $ | `xn-tai-file-xuat-nen-qua-app` | OK |
@@ -381,6 +383,9 @@ Ba điều dễ hiểu nhầm:
 3. **Báo giá vẫn thuộc về người tạo trong mọi đường**: `createdById`, mã dự án và
    `fromContact/fromTitle/fromPhone` ("Người gửi" in ra Excel) nằm trong vùng `main` và bị GỠ khỏi
    payload nếu account phụ không được giao vùng đó; nhân bản + chốt/huỷ deal thì 403 thẳng.
+   Riêng **chốt** (từ 2026-12-23) chủ giao được cho từng người: tick "Được chốt báo giá" ở hộp Thành viên phụ
+   trách, lưu thành `chot` trong `scopes`, đòi kèm vùng `main` và tài khoản có `quote:send`. Mã dự án vẫn theo
+   người tạo; không chốt, chia lại / làm lại hóa đơn vẫn chỉ của chủ báo giá và quản trị.
 
 Thiếu vùng `main` thì đường lưu KHÔNG xoá-tạo-lại sheet mà đi theo khuôn `saveHn` — xem
 `ghiVungNoiBoDuocGiao` (`src/services/quoteService.ts`); còn có `main` mà thiếu vài bảng nội bộ thì

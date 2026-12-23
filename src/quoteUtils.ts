@@ -558,7 +558,7 @@ export type MauBangNoiBo = { id: number; companyId: number | null; hasDays: bool
  * tự /api/meta/templates trả cho web (mẫu active, theo tên — xem dsMauBangNoiBo): lệch thứ tự là lệch
  * "mẫu đầu", lệch luôn con số. Hàm thuần — test không cần CSDL.
  */
-function mauCuaBang(t: any, companyId: number | null | undefined, dsMau: MauBangNoiBo[]): MauBangNoiBo | undefined {
+export function mauCuaBang<T extends { id: number; companyId: number | null }>(t: any, companyId: number | null | undefined, dsMau: T[]): T | undefined {
   const cuaCty = dsMau.filter((m) => m.companyId === companyId);
   const ds = cuaCty.length ? cuaCty : dsMau;
   const id = (t?.templateId != null ? Number(t.templateId) : 0) || ds[0]?.id;

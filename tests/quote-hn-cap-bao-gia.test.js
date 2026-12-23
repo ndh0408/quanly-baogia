@@ -18,6 +18,8 @@ import { agentWithCsrf } from "./helpers/agent.js";
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/db.js";
 import { PERMISSIONS as P } from "../src/permissions.js";
+import ExcelJS from "exceljs";
+import { trangBaoGia } from "./helpers/trangBaoGia.js";
 
 const dbAvailable = await prisma.$queryRawUnsafe('SELECT 1 FROM "Quote" LIMIT 1').then(() => true).catch(() => false);
 if (!dbAvailable && process.env.REQUIRE_DB_TESTS === "1") throw new Error("REQUIRE_DB_TESTS=1 nhưng không kết nối được Postgres");
@@ -106,6 +108,48 @@ describe.runIf(dbAvailable)("Phần Hà Nội ở cấp báo giá — không l�
     expect(sau.hnTables[0].items[0].quantity).toBe(2);
     // `rid` do server sinh — cần có thì kế toán mới tích thanh toán theo hàng được.
     expect(sau.hnTables[0].items[0].rid).toBeTruthy();
+  });
+
+  it("TẢI EXCEL: account HN tải được phần của họ (và chỉ phần đó); người ngoài / không phải HN thì 403", async () => {
+    const taiVe = (a, id = quoteId) => a.get(`/api/export/hn/${id}.xlsx`).buffer(true).parse((res, cb) => { const ds = []; res.on("data", (d) => ds.push(d)); res.on("end", () => cb(null, Buffer.concat(ds))); });
+    const hn = await dangNhap(hnU), chu = await dangNhap(chuU);
+    // Mẫu thử của tệp này không có mã mẫu thật → mượn mã mẫu GN trong lúc xuất.
+    const mau = await prisma.quoteTemplate.findUnique({ where: { id: templateId } });
+    const that = await prisma.quoteTemplate.findFirst({ where: { code: "marico_decor" } });
+    const muon = that ?? await prisma.quoteTemplate.create({ data: { companyId, name: "GN mượn", code: "marico_decor", filePath: mau.filePath } });
+    const bang = (await prisma.quote.findUnique({ where: { id: quoteId }, select: { hnTables: true } })).hnTables;
+    const dat = (ds) => prisma.quote.update({ where: { id: quoteId }, data: { hnTables: ds } });
+    try {
+      await dat(bang.map((t) => ({ ...t, templateId: muon.id, items: t.items.map((i) => ({ ...i, chungTu: "VAT8", internalNote: "GHI CHÚ KÍN", paidProof: "ẢNH KÍN" })) })));
+      const r = await taiVe(hn);
+      expect(r.status, r.body.toString("utf8").slice(0, 200)).toBe(200);
+      expect(r.headers["content-disposition"]).toMatch(/filename="HN_[A-Za-z0-9_-]+\.xlsx"/);
+      expect(r.headers["cache-control"]).toContain("no-store");
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(r.body);
+      expect(wb.worksheets.map((w) => w.name)).toEqual(["Tổng Báo Giá", "1. Sheet HN A", "2. Sheet HN B"]);
+      let chu_ = ""; wb.eachSheet((w) => w.eachRow((row) => row.eachCell((c) => { chu_ += ` ${JSON.stringify(c.value ?? "")}`; })));
+      expect(chu_).toContain("Nhân công HN");
+      expect(chu_).toContain("GIÁ HÀ NỘI");
+      for (const kin of ["BÍ MẬT", "Màn LED", "Thuê xe", "Cty thử", "GHI CHÚ KÍN", "ẢNH KÍN", "VAT", "Khách Hàng"]) expect(chu_, `không được lộ / in "${kin}"`).not.toContain(kin);
+      expect(wb.worksheets[0].getCell("C7").value.result, "tổng = số trên màn: 2×700 + 300").toBe(1700);
+      expect(trangBaoGia(wb, 0).getCell("H13").value.result).toBe(1400);
+      expect(await prisma.auditEvent.count({ where: { action: "quote.export.hn", resourceId: String(quoteId), actorId: hnU.id } })).toBe(1);
+
+      expect((await hn.get(`/api/export/${quoteId}.xlsx`)).status, "bản đầy đủ vẫn cấm với account HN").toBe(403);
+      expect((await taiVe(hn, 999999999)).status).toBe(404);
+      const la = await prisma.user.create({ data: { username: `${TAG}-hn2`, displayName: `${TAG} hn2`, role: "account_hn", passwordHash: hnU.passwordHash } });
+      expect((await taiVe(await dangNhap(la))).status, "account HN không được giao báo giá này").toBe(403);
+      const ql = await prisma.user.create({ data: { username: `${TAG}-ql`, displayName: `${TAG} ql`, role: "manager", passwordHash: hnU.passwordHash } });
+      expect((await taiVe(await dangNhap(ql))).status, "không phải tài khoản điền HN").toBe(403);
+      expect((await agentWithCsrf(app).get(`/api/export/hn/${quoteId}.xlsx`)).status).toBe(401);
+      await dat([]);
+      const trong = await taiVe(hn);
+      expect([trong.status, trong.body.toString("utf8")]).toEqual([400, expect.stringContaining("chưa có sheet nào")]);
+    } finally {
+      await dat(bang);
+      if (!that) await prisma.quoteTemplate.delete({ where: { id: muon.id }, hardDelete: true });
+    }
+    expect((await chu.get(`/api/quotes/${quoteId}`)).status).toBe(200);
   });
 
   it("TRẢ VỀ ĐÚNG: chủ báo giá thấy y nguyên phần account HN vừa điền", async () => {

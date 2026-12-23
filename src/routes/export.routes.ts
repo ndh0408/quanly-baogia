@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { asyncHandler, requireAuth } from "../middleware.js";
-import { docDuocBaoGia, biLuocView, requirePermission, PERMISSIONS as P } from "../permissions.js";
+import { canOnQuote, docDuocBaoGia, biLuocView, requirePermission, PERMISSIONS as P } from "../permissions.js";
 import { validate, MAX_EXPORT_SHEETS, MAX_EXPORT_ITEMS } from "../validators.js";
 import { buildQuoteBuffer } from "../excel.js";
 import { renderQuotePdf } from "../pdf.js";
@@ -11,6 +11,7 @@ import { runExportJob, isAbortedError } from "../exportQueue.js";
 import { createLimiter } from "../rateLimit.js";
 import { audit } from "../audit.js";
 import { tenFileXuat } from "../quoteUtils.js";
+import { thanExcelHaNoi } from "../excelHaNoi.js";
 
 // JSON-safe copy of the quote for the worker thread (normalizes Prisma Decimals →
 // strings and Dates → ISO; buildQuoteBuffer/renderQuotePdf read these via Number()
@@ -20,6 +21,51 @@ const plain = (q: any) => JSON.parse(JSON.stringify(q));
 
 const router = Router();
 router.use(requireAuth);
+const hanMucXuat = createLimiter("export", { windowMs: 60_000, max: 30 });
+const idParam = z.object({ id: z.coerce.number().int().positive() });
+
+// EXCEL PHẦN HÀ NỘI — đăng ký TRƯỚC cổng quote:export bên dưới vì có cổng riêng quote:hn:fill (chủ repo 2026-12-23: "account hn chưa tải được excel của họ"). Cùng tầm nhìn với GET /quotes/:id của họ:
+// là thành viên (canOnQuote read) và chỉ gồm bảng Hà Nội — thanExcelHaNoi không nhận khách / người gửi / giá bán.
+router.get(
+  "/hn/:id.xlsx",
+  hanMucXuat,
+  requirePermission(P.QUOTE_HN_FILL),
+  validate({ params: idParam }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    const [quote, dsMau] = await Promise.all([
+      prisma.quote.findFirst({
+        where: { id },
+        select: {
+          id: true, createdById: true, quoteNumber: true, projectCode: true, projectVersion: true, status: true, title: true,
+          companyId: true, hnTables: true, members: { select: { userId: true, scopes: true } },
+        },
+      }),
+      // CÙNG thứ tự với metaService.listTemplates: bảng chưa chọn mẫu lấy "mẫu đầu" của công ty như trên web.
+      prisma.quoteTemplate.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, companyId: true, code: true } }),
+    ]);
+    if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
+    if (!canOnQuote(req.session, "read", quote)) return res.status(403).json({ error: "Bạn không có quyền tải báo giá này" });
+    const than = thanExcelHaNoi(quote, dsMau);
+    if (!than.sheets.length) return res.status(400).json({ error: "Phần Hà Nội chưa có sheet nào để tải — nhập giá rồi bấm Lưu trước" });
+    if (exportTooBig(than)) return res.status(413).json({ error: "Phần Hà Nội quá lớn để xuất một lần" });
+
+    let buf;
+    try {
+      buf = await runExportJob("xlsx", plain(than), () => buildQuoteBuffer(than), { signal: tinHieuHuy(res) });
+    } catch (e) {
+      if (daXuLyHuy(e, res)) return;
+      throw e;
+    }
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="HN_${tenFileXuat({ quoteNumber: quote.quoteNumber, projectCode: quote.projectCode, status: quote.status, title: quote.title }, id, "xlsx")}"`);
+    res.setHeader("Content-Length", buf.length);
+    res.setHeader("Cache-Control", "no-store, private, max-age=0");
+    res.end(buf);
+    await audit(req, "quote.export.hn", { resource: "quote", resourceId: id });
+  })
+);
+
 // Export is a distinct capability (quote:export), NOT implied by read access.
 // account_hn holds quote:read:own (as an assigned member) and would otherwise pass
 // the per-handler canOnQuote("read") check and download full pricing it must never
@@ -29,7 +75,7 @@ router.use(requirePermission(P.QUOTE_EXPORT));
 // Dedicated limiter + size guard: synchronous export generation is CPU/memory heavy
 // and is otherwise only covered by the generic api limiter. Oversized quotes must go
 // through the async BullMQ queue, not pin the event loop here.
-router.use(createLimiter("export", { windowMs: 60_000, max: 30 }));
+router.use(hanMucXuat);
 
 /**
  * TÍN HIỆU HUỶ cho một lượt xuất file. Bấm khi CLIENT BỎ ĐI, hoặc khi quá HẠN CHÓT.
@@ -71,8 +117,6 @@ function daXuLyHuy(e: unknown, res: Response): boolean {
   }
   return true;
 }
-
-const idParam = z.object({ id: z.coerce.number().int().positive() });
 
 // Trần lấy từ validators.ts — CÙNG một cặp số với trần LƯU, để không còn báo giá nào lưu được mà
 // không xuất được (xem chú thích ở chỗ khai báo). Khai lại ở đây là mở đường cho hai số trôi khỏi nhau.

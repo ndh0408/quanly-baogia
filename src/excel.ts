@@ -718,6 +718,7 @@ function fillSheetData(ws: any, cfg: any, quote: any, sheet: any, vatPct: any, s
     // Báo giá nhiều sheet: nối tên sheet vào tiêu đề ("BẢNG BÁO GIÁ - MOANA - POSM - Banner").
     const lbl = (sheetLabel || "").trim();
     if (lbl) title = `${title} - ${lbl}`;
+    if (quote.banHaNoi) title = ["GIÁ HÀ NỘI", quote.quoteNumber, quote.title, lbl].filter(Boolean).join(" - ");
     setCell(ws, c.title, clean(title));
   }
   if (c.quoteNumber) setCell(ws, c.quoteNumber, c.quoteNumberFormat ? c.quoteNumberFormat(maSheet) : maSheet);
@@ -1849,6 +1850,8 @@ ${ghiChu}`, null, beRongVungGop(oChinh), fGC);
     if (can > 0 && dangCo != null && can > dangCo) ws.getRow(hr).height = Math.min(409, can);
   }
 
+  if (quote.banHaNoi) donBanHaNoi(ws, cfg, subtotalRow);
+
   // SAU CÙNG, khi mọi bề rộng cột (`columnWidths`, `hiddenColumns`, cột ảnh) và chiều cao hàng đã chốt:
   // đặt lại neo ảnh của tệp mẫu — chỗ + cỡ như tệp mẫu, hay bề ngang theo ảnh gốc (xem `chupAnhMau`).
   datLaiAnhMau(ws, anhMau);
@@ -1866,6 +1869,29 @@ ${ghiChu}`, null, beRongVungGop(oChinh), fGC);
     // nên sheet "Tổng Báo Giá" trỏ vào ĐÂY, không trỏ vào ô "Cộng".
     netCell: `${t.subtotal.valueCell}${baseRow}`,
   };
+}
+
+/**
+ * BẢN HÀ NỘI (src/excelHaNoi.ts): từ mẫu gửi khách chỉ giữ TIÊU ĐỀ, bảng hạng mục và hàng Tổng Cộng. Thư đầu, kính gửi, VAT,
+ * Thành Tiền, lời chào, chỗ ký bị XOÁ nội dung rồi ẩn hàng — ẩn không thôi thì bỏ ẩn là hiện ra một báo giá gửi khách dở dang.
+ */
+function donBanHaNoi(ws: any, cfg: any, hangTong: number) {
+  const hangTieuDe = parseInt(String(cfg.cells.title).replace(/^[A-Z]+/, ""), 10);
+  const boHang = (r: number) => {
+    const row = ws.getRow(r);
+    row.eachCell({ includeEmpty: false }, (c: any) => { if (c.master === c) c.value = null; });
+    row.hidden = true;
+  };
+  for (let r = 1; r < cfg.items.headerRow; r++) if (r !== hangTieuDe) boHang(r);
+  for (let r = hangTong + 1, cuoi = ws.rowCount; r <= cuoi; r++) boHang(r);
+  // Tổng Cộng nay là hàng CUỐI của bảng: mẫu GN để viền đáy ở hàng Thành Tiền vừa bỏ.
+  const t = cfg.totals.subtotal, dau = t.labelCells[0][0].charCodeAt(0);
+  for (let c = dau; c <= t.valueCell.charCodeAt(0); c++) {
+    const o = ws.getCell(`${String.fromCharCode(c)}${hangTong}`), st = JSON.parse(JSON.stringify(o.style || {}));   // style dùng chung giữa các ô → nhân bản
+    st.border = { ...(st.border || {}), bottom: { style: "medium" } };
+    o.style = st;
+  }
+  ws._media = (ws._media || []).filter((m: any) => m.type !== "image");   // logo thư đầu neo vào hàng vừa ẩn (bảng HN không có ảnh hạng mục)
 }
 
 function applyTotalsRow(ws: any, rowCfg: any, row: any, { text, formula, result, rawValue }: { text?: any; formula?: any; result?: any; rawValue?: any }) {
@@ -2050,7 +2076,8 @@ function addSummarySheet(wb: any, sheetTotals: any, quote: any, vatPct: any) {
   ];
 
   ws.mergeCells("A1:C1");
-  ws.getCell("A1").value = `TỔNG BÁO GIÁ ${quote.quoteNumber || ""}`;
+  // Chữ đầu phải là "TỔNG BÁO GIÁ": bộ nhập nhận ra tab này để bỏ qua (src/excelImport.ts).
+  ws.getCell("A1").value = `TỔNG BÁO GIÁ ${quote.banHaNoi ? "HÀ NỘI " : ""}${quote.quoteNumber || ""}`;
   ws.getCell("A1").font = { name: "Times New Roman", family: 1, size: 14, bold: true };
   ws.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(1).height = 26;
@@ -2126,6 +2153,7 @@ function addSummarySheet(wb: any, sheetTotals: any, quote: any, vatPct: any) {
     { label: `VAT (${vatPct}%)`, value: vatVal, formula: `ROUND(C${subtotalSummaryRow}*${vatPct}%,0)` },
     { label: "Thành tiền", value: grandTotal, formula: `C${subtotalSummaryRow}+C${vatSummaryRow}` },
   ];
+  if (quote.banHaNoi) totalRows.length = 1;   // giá nội bộ: không VAT, một con số tổng
   totalRows.forEach((tr, i: any) => {
     const r = totalsStart + i;
     ws.mergeCells(r, 1, r, 2);
@@ -2279,6 +2307,9 @@ export async function buildQuoteBuffer(quote: any) {
     await wb.xlsx.load(templateBuffer(cfg.filePath));   // cached bytes, no disk IO
     scrubWorkbook(wb);
     const ws = wb.getWorksheet(cfg.sheetName) || wb.worksheets[0];
+    // Mẫu Colorfull khai `<col max="16385">`, bản CINETOUR có ngày chèn thêm cột thành 16386. Excel chỉ có 16384 cột và TỪ CHỐI
+    // MỞ cả tệp khi khai 16386 (đo bằng Excel thật 2026-12-23) → cắt về đúng trần.
+    if ((ws as any)._columns?.length > 16384) (ws as any)._columns.length = 16384;
 
     // Tiêu đề từng sheet nối tên sheet ("… - Banner") — áp dụng CẢ khi chỉ 1 sheet.
     const totals = fillSheetData(ws, cfg, quote, sheet, vatPct, (sheet.name || "").trim(), idx, sheets.length);

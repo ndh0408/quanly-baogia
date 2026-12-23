@@ -60,7 +60,11 @@ vi.mock("../lib/ui", async (gocThat) => ({
   confirmModal: vi.fn(async () => true),
 }));
 
+const taiTep = vi.hoisted(() => vi.fn(async (_url: string, _ten: string) => {}));
+vi.mock("../lib/taiTep", () => ({ taiTep }));
+
 const { AccountHnView } = await import("./AccountHnView");
+const { confirmModal } = await import("../lib/ui");
 
 describe("AccountHnView — tổng ở CUỐI màn phải đi theo thay đổi, không đợi Lưu", () => {
   let host: HTMLDivElement;
@@ -98,5 +102,18 @@ describe("AccountHnView — tổng ở CUỐI màn phải đi theo thay đổi, 
     // ĐÂY là vế từng ĐỎ: trước bản vá thẻ cuối vẫn ghi "1 sheet" trong khi đầu khối đã "2 sheet".
     expect(theCuoi(), `thẻ cuối màn: "${theCuoi()}" · đầu khối: "${dauKhoi()}"`).toContain("2 sheet");
     expect(dauKhoi()).toContain("2 sheet");
+  });
+
+  // Chủ repo 2026-12-23: "account hn chưa tải được excel của họ".
+  it("nút Tải Excel: tải phần Hà Nội của báo giá này; còn sửa dở thì hỏi trước (tệp là bản ĐÃ LƯU)", async () => {
+    const nut = (r: RegExp) => [...host.querySelectorAll("button")].find((b) => r.test(b.textContent || ""))!;
+    await act(async () => { nut(/Tải Excel/).click(); });
+    expect(taiTep).toHaveBeenLastCalledWith("/api/export/hn/11.xlsx", expect.stringMatching(/^Giá Hà Nội - .*GN26D011 - Giao HN\.xlsx$/));
+    expect(confirmModal).not.toHaveBeenCalled();
+    await act(async () => { nut(/Thêm sheet/).click(); });
+    vi.mocked(confirmModal).mockResolvedValueOnce(false);
+    await act(async () => { nut(/Tải Excel/).click(); });
+    expect(confirmModal).toHaveBeenCalledTimes(1);
+    expect(taiTep, "chọn Hủy thì không tải").toHaveBeenCalledTimes(1);
   });
 });

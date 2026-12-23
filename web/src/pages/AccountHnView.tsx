@@ -11,6 +11,7 @@ import { coSauNhapExcel, tbNhapTuBatNhom } from "../lib/khoaThanhTienNhom";
 import { khoaBanNhap, ghiBanNhap, docBanNhap, xoaBanNhap } from "../lib/localDraft";
 import { useTrangAnToan } from "../lib/phienBan";
 import { useDaChiBaoGia } from "../lib/daChiHang";
+import { taiTep } from "../lib/taiTep";
 
 // MÀN CỦA ACCOUNT HÀ NỘI — từ 2026-09-15 là một TRÌNH SOẠN ĐẦY ĐỦ của riêng họ.
 //
@@ -95,6 +96,7 @@ export function AccountHnView({ quoteId, meId }: { quoteId: number; meId?: numbe
   const savingRef = useRef(false);
   const [importOpen, setImportOpen] = useState(false);
   const [dangXuLy, setDangXuLy] = useState(false);
+  const [dangTai, setDangTai] = useState(false);
 
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => { if (dirtyRef.current) { e.preventDefault(); e.returnValue = ""; } };
@@ -209,6 +211,17 @@ export function AccountHnView({ quoteId, meId }: { quoteId: number; meId?: numbe
     finally { setDangXuLy(false); }
   };
 
+  /** Tải Excel phần Hà Nội. Tệp dựng từ bản ĐÃ LƯU — còn sửa dở thì hỏi, như nút Excel của trình soạn báo giá. */
+  const taiExcel = async () => {
+    if (dangTai) return;
+    if ((dirtyRef.current || hnCoThayDoi(hnTables)) && !(await confirmModal("Có thay đổi chưa lưu", "File tải về là BẢN ĐÃ LƯU gần nhất — KHÔNG gồm thay đổi vừa sửa. Hãy Lưu trước rồi tải lại.", { confirmText: "Vẫn tải bản cũ" }))) return;
+    if (!songRef.current) return;
+    setDangTai(true);
+    try { await taiTep(`/api/export/hn/${q.id}.xlsx`, `Giá Hà Nội - ${M.codeLabel(q)}${q.title ? " - " + q.title : ""}.xlsx`.replace(/[\\/:*?"<>|]+/g, " ")); }
+    catch (ex) { toast(ex instanceof Error ? ex.message : "Không tải được Excel", "error"); }
+    finally { setDangTai(false); }
+  };
+
   const tplList0 = templates.filter((x) => x.companyId === q.companyId);
   const tplList = tplList0.length ? tplList0 : templates;
   const defTplId = tplList[0]?.id;
@@ -233,7 +246,7 @@ export function AccountHnView({ quoteId, meId }: { quoteId: number; meId?: numbe
       const stamped = p.items.map((it) => { const o = { ...it } as ItemK; o._k = nextK(); return o; });
       if (p.targetIndex === NEW_SHEET) {
         // Bảng MỚI: cờ theo file, và TỰ BẬT khi hàng nạp có nhóm SL ≠ 1 — cùng luật với mọi đường nhập và với luật khoá của lưới.
-        // (Bảng HN không xuất Excel và tổng là extraTableSum, không nhân hệ số nhóm: cờ ở đây chỉ đổi ô Thành Tiền của dòng nhóm.)
+        // (Tổng bảng HN là extraTableSum, không nhân hệ số nhóm — kể cả trong Excel tải về: cờ ở đây chỉ đổi ô Thành Tiền của dòng nhóm.)
         const coMoi = coSauNhapExcel({ cheDo: "moi", coTheoFile: p.file.groupSubtotal }, stamped);
         if (coMoi.tuBat) nBatNhom++;
         hnTables.push({ _k: nextK(), templateId: p.templateId ?? defTplId, name: p.file.name, groupSubtotal: coMoi.co, items: stamped });
@@ -357,7 +370,8 @@ export function AccountHnView({ quoteId, meId }: { quoteId: number; meId?: numbe
 
       {editable && (
         <div style={{ margin: "6px 0 2px" }}>
-          <button type="button" className="btn btn-sm" title="Nạp hạng mục từ file Excel (xem trước rồi mới nạp)" disabled={saving} onClick={() => setImportOpen(true)}>⬆ Nhập từ Excel</button>
+          <button type="button" className="btn btn-sm" title="Nạp hạng mục từ file Excel (xem trước rồi mới nạp)" disabled={saving} onClick={() => setImportOpen(true)}>⬆ Nhập từ Excel</button>{" "}
+          <button type="button" className="btn btn-sm" title="Tải phần Hà Nội (bản đã lưu) ra file Excel" disabled={dangTai || saving || !hnTables.length} onClick={taiExcel}>{dangTai ? "Đang tạo file…" : "⬇ Tải Excel"}</button>
         </div>
       )}
 

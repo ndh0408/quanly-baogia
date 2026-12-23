@@ -5,6 +5,8 @@ import { runExportJob } from "../src/exportQueue.js";
 import { duaTabLenDau } from "../src/xlsxStitcher.js";
 import JSZip from "jszip";
 import { trangBaoGia } from "./helpers/trangBaoGia.js";
+import { thanExcelHaNoi } from "../src/excelHaNoi.js";
+import { parseQuoteWorkbook } from "../src/excelImport.js";
 
 // A realistic quote with PLAIN numbers (not Prisma Decimals) + a real template code.
 // buildQuoteBuffer needs no DB — it reads the template file from disk and fills it.
@@ -540,5 +542,52 @@ describe("Excel — công thức SỐNG cho nhóm", () => {
     const ws = await load(makeQuote());   // groupSubtotal:false
     let f = null; for (let r = 12; r < 30; r++) { const ff = fx(ws, `H${r}`); if (ff && /^SUM\(H\d+:H\d+\)$/.test(ff)) f = ff; }
     expect(f).toMatch(/^SUM\(H\d+:H\d+\)$/);
+  });
+});
+
+// Đo bằng Excel thật 2026-12-23: mẫu "CLF CINETOUR (có ngày)" khai cột tới 16386 → Excel TỪ CHỐI MỞ mọi tệp xuất từ mẫu đó
+// (ExcelJS đọc lại vẫn bình thường nên không bài nào thấy). Trần của Excel là 16384 cột.
+describe("tệp xuất không khai cột quá trần của Excel + bản Hà Nội", () => {
+  const MOI_MAU = ["marico_decor", "unibenfood", "clofull_decor", "gn_banner", "clofull_banner", "clofull_conngay", "gn_cinetour", "gn_cinetour_conngay", "clofull_cinetour", "clofull_cinetour_conngay"];
+  const cotLonNhat = async (buf) => {
+    const zip = await JSZip.loadAsync(buf);
+    const xml = await Promise.all(zip.file(/worksheets\/sheet\d+\.xml$/).map((f) => f.async("string")));
+    return Math.max(...xml.flatMap((x) => [...x.matchAll(/<col [^>]*max="(\d+)"/g)].map((m) => Number(m[1]))));
+  };
+  it.each(MOI_MAU)("%s: cột khai ≤ 16384", async (code) => {
+    expect(await cotLonNhat(await buildQuoteBuffer(makeQuote(code)))).toBeLessThanOrEqual(16384);
+  });
+
+  const mau = MOI_MAU.map((code, i) => ({ id: i + 1, code, companyId: code.startsWith("clofull") ? 2 : 1 }));
+  const hn = (id, them = {}) => ({
+    id: 5, quoteNumber: "GN26121", projectCode: null, status: "draft", title: "Sự kiện", companyId: mau[id - 1].companyId,
+    hnTables: [{ templateId: id, name: "Sân khấu", groupSubtotal: true, items: [
+      { kind: "section", name: "THI CÔNG" }, { kind: "item", name: "Khung sắt", unit: "bộ", quantity: 2, unitPrice: 1_500_000, days: 2, shifts: 1, notes: "sơn", chungTu: "VAT8", internalNote: "KÍN" },
+      { kind: "item", name: "Vận chuyển", unit: "chuyến", quantity: 1, unitPrice: 800_000, days: 1 }] }],
+    ...them,
+  });
+  it.each(mau.map((m) => [m.code, m.id]))("bản Hà Nội %s: chỉ tiêu đề + bảng + Tổng Cộng, nạp lại đủ hàng, không lẫn phần gửi khách", async (code, id) => {
+    const buf = await buildQuoteBuffer(thanExcelHaNoi(hn(id), mau));
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+    expect(wb.worksheets.map((w) => w.name), "một sheet thì không cần tab tổng").toEqual(["Sân khấu"]);
+    const ws = wb.worksheets[0], hien = [], an = [];
+    ws.eachRow((row, r) => row.eachCell((c) => { const v = c.value; if (c.master === c && v != null && v !== "" && !String(v).startsWith("__QUANLY_TEMPLATE__")) (ws.getRow(r).hidden ? an : hien).push(typeof v === "object" ? v.result ?? "" : v); }));
+    expect(an, "hàng ẩn phải RỖNG — bỏ ẩn cũng không lòi ra khối gửi khách").toEqual([]);
+    const chu = hien.join(" | ");
+    expect(chu).toContain("GIÁ HÀ NỘI - BG GN26121 - Sự kiện - Sân khấu");
+    expect(chu).toContain("Tổng Cộng");
+    for (const x of ["VAT", "Kính gửi", "Khách Hàng", "Trân trọng", "KÍN", "BẢNG BÁO GIÁ", "NaN"]) expect(chu, x).not.toContain(x);
+    expect(hien.at(-1), "tổng: 2×1.500.000(×2 ngày nếu mẫu có Số Ngày) + 800.000").toBe(/conngay|unibenfood/.test(code) ? 6_800_000 : 3_800_000);
+    const nap = await parseQuoteWorkbook(buf);
+    expect(nap.sheets[0].items.map((i) => i.name)).toEqual(["THI CÔNG", "Khung sắt", "Vận chuyển"]);
+    expect(nap.sheets[0].warnings).toEqual([]);
+  });
+  it("nhóm Số Lượng 3: tổng Hà Nội KHÔNG nhân hệ số nhóm — tệp ra đúng số trên màn hình; bảng thiếu mẫu lấy mẫu đầu của công ty", async () => {
+    const items = [{ kind: "section", name: "N", quantity: 3 }, { kind: "item", name: "A", quantity: 2, unitPrice: 100_000 }];
+    const than = thanExcelHaNoi(hn(1, { hnTables: [{ name: "", groupSubtotal: true, items }, { templateId: 4, name: "B", items }] }), mau);
+    expect(than.sheets.map((s) => [s.name, s.template.code, s.groupSubtotal])).toEqual([["Bảng 1", "marico_decor", false], ["B", "gn_banner", false]]);
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildQuoteBuffer(than));
+    expect(wb.worksheets[0].getCell("A1").value).toBe("TỔNG BÁO GIÁ HÀ NỘI BG GN26121");
+    expect([5, 6, 7, 8].map((r) => wb.worksheets[0].getCell(`C${r}`).value?.result ?? null)).toEqual([200_000, 200_000, 400_000, null]);
   });
 });
