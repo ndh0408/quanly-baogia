@@ -12,12 +12,14 @@ Hệ thống **không đánh phiên bản theo semver** — nó là công cụ n
 không phát hành gói. Nên nhật ký gom **theo ngày**, và "phiên bản" của một bản triển khai chính là
 git SHA của nó (xem [docs/operations/DEPLOYMENT.md](docs/operations/DEPLOYMENT.md)).
 
-**1146 commit**, từ 2026-05-29 tới 2026-12-23.
+**1148 commit**, từ 2026-05-29 tới 2026-12-23.
 
 ---
 
 ## 2026-12-23
 
+- `a0a1e8d` docs: báo cáo tổng kết theo số endpoint mới (150)
+- `494fd00` docs(CHANGELOG): sinh lại cho Excel Hà Nội và quyền chốt của thành viên
 - `60e54f5` feat(báo giá): chủ báo giá giao được quyền chốt cho thành viên; hộp Thành viên phụ trách gọn lại cho nhiều tài khoản
 - `49af003` feat(Hà Nội): Account HN tải được Excel phần của họ; sửa mẫu CLF CINETOUR (có ngày) xuất ra Excel không mở được
 
