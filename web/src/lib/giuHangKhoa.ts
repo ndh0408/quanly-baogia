@@ -6,6 +6,8 @@
 // đổi), rồi sau MỖI lần lưới báo đổi (`giu()`) trả hàng khoá về đúng bản chụp — kể cả hàng bị xoá (chèn lại đúng chỗ) —
 // tăng `phien` để nơi gọi vẽ lại lưới từ model (đưa vào `key` của GridTable) và toast. Máy chủ vẫn là chốt cuối (409).
 //
+// `khongXoa` (Chi phí HCM, người có quyền duyệt): hàng đã duyệt SỬA được nhưng không xoá — chỉ chèn lại khi bị mất.
+//
 // Hàng trong bản chụp mà lúc kiểm KHÔNG còn khoá (người có quyền duyệt vừa bỏ tích Duyệt — Chi phí HCM duyệt ngay trên
 // lưới) thì rời bản chụp: từ đó sửa / xoá nó là hợp lệ.
 import { useRef, useState } from "react";
@@ -25,6 +27,8 @@ type Chup = { rid: string; t: Bang; idx: number; goc: Hang; bo?: boolean };
 export function useGiuHangKhoa<T extends Bang>(o: {
   bangs: T[];
   khoa: (it: Hang) => boolean;
+  /** Hàng sửa được nhưng không xoá được. */
+  khongXoa?: (it: Hang) => boolean;
   moCotNoiBo?: boolean;
   dongBo?: unknown;
   thongBao: string;
@@ -35,7 +39,7 @@ export function useGiuHangKhoa<T extends Bang>(o: {
     const ds: Chup[] = [];
     for (const t of o.bangs) (t.items || []).forEach((x, idx) => {
       const it = x as Hang;
-      if (typeof it.rid === "string" && o.khoa(it)) ds.push({ rid: it.rid, t, idx, goc: JSON.parse(JSON.stringify(it)) });
+      if (typeof it.rid === "string" && (o.khoa(it) || o.khongXoa?.(it))) ds.push({ rid: it.rid, t, idx, goc: JSON.parse(JSON.stringify(it)) });
     });
     ref.current = { nguon: o.bangs, dongBo: o.dongBo, ds };
   }
@@ -46,7 +50,11 @@ export function useGiuHangKhoa<T extends Bang>(o: {
       if (k.bo || !(o.bangs as Bang[]).includes(k.t)) continue;
       const items = (k.t.items || []) as Hang[];
       const it = items.find((x) => x && x.rid === k.rid);
-      if (it && !o.khoa(it)) { k.bo = true; continue; }   // vừa bỏ duyệt hợp lệ → thôi giữ
+      if (it && !o.khoa(it)) {
+        if (o.khongXoa?.(it)) k.goc = JSON.parse(JSON.stringify(it)) as Hang;   // sửa hợp lệ → mốc mới, để có chèn lại thì chèn đúng bản vừa sửa
+        else k.bo = true;                                                        // vừa bỏ duyệt hợp lệ → thôi giữ
+        continue;
+      }
       if (!it) {
         const ban = JSON.parse(JSON.stringify(k.goc)) as Hang; ban._k = nextK();
         items.splice(Math.min(k.idx, items.length), 0, ban); vi = true; continue;

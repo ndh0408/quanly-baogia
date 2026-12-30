@@ -47,6 +47,8 @@ export type GridTableProps = {
    *  fx không ghi vào nó. Các đường sửa nhiều ô (dán, kéo điền, cắt, hoàn tác) do nơi gọi canh thêm (HnTables khôi phục
    *  hàng khoá sau mỗi onChange) — máy chủ là chốt cuối (409 'hang-hn-da-khoa'). */
   khoaHang?: (it: M.Item) => boolean;
+  /** Hàng SỬA được nhưng không xoá được (Chi phí HCM: người có quyền duyệt với hàng đã duyệt — xoá thì bỏ tích Duyệt trước). */
+  khongXoaHang?: (it: M.Item) => boolean;
   /** Hàng khoá vẫn mở ba cột nội bộ NS · Chứng từ · Lưu kho (người quản lý phần HN — khớp máy chủ `moCotNoiBo`). */
   moCotNoiBoKhiKhoa?: boolean;
   /** Vẽ RIÊNG ô cột DUYỆT (bảng Hà Nội: trạng thái + nút gửi / duyệt / trả, gọi máy chủ ngay) thay cho ô tích mặc định. */
@@ -284,7 +286,7 @@ let demCat = 0;
 const CAT_DA_XONG = new Set<string>();
 
 function GridTableInner(props: GridTableProps) {
-  const { khoaHang, moCotNoiBoKhiKhoa, oDuyet, duyetSig } = props;
+  const { khoaHang, khongXoaHang, moCotNoiBoKhiKhoa, oDuyet, duyetSig } = props;
   const { items, usesDays, usesShifts = false, showDetail, addrDetail, numberSubs, editable, internalNote, approveCol, canApprove, payCol, daChi, cotNoiBo, groupSubtotal, onGroupSubtotal, showImages, onShowImages, hideGroupAmounts = false, onHideGroupAmounts, onChange, fxBar, clfTheme, dock, sheetTotalLine, anThanhThem, onDangDung, vatPercent = VAT_MAC_DINH, dongTong } = props;
   const keepDetailSlot = addrDetail ?? showDetail;   // chừa chỗ trong sơ đồ địa chỉ ô (xem prop)
   const idLyDoKhoaNhom = useId();   // nối ô tích "Thành Tiền nhóm" với dòng giải thích khi bị khoá (nhiều lưới/trang → id riêng)
@@ -412,6 +414,7 @@ function GridTableInner(props: GridTableProps) {
   const ghiSua = () => { pushUndo(); cancelCut(); };
   // Hàng KHOÁ (xem prop khoaHang) — sửa được ô thường / ô nội bộ của hàng i không.
   const khoaI = (i: number) => !!khoaHang && !!items[i] && khoaHang(items[i]);
+  const chanXoaI = (i: number) => khoaI(i) || (!!khongXoaHang && !!items[i] && khongXoaHang(items[i]));
   const suaO = (i: number) => editable && !khoaI(i);
   const suaNoiBo = (i: number) => editable && (!khoaI(i) || !!moCotNoiBoKhiKhoa);
   /** Ô (i, f) đã có GÕ trong phiên này chưa — mốc undo của phiên chỉ đặt ở ký tự đầu (markEditUndo). */
@@ -1358,7 +1361,7 @@ function GridTableInner(props: GridTableProps) {
   const addSection = () => pushItem(M.blankSection());
   const addSubSection = () => pushItem(M.blankSubSection());
   const addInfo = () => pushItem(M.blankInfo());
-  const removeRow = (i: number) => { if (khoaI(i)) { toast("Hàng đã duyệt / đã gửi duyệt bị khoá — không xoá được", "error"); return; } pushUndo(); cancelCut(); xoa(i, 1); recomputeAll(); const sel = selRef.current; if (sel) { const max = items.length - 1; if (max < 0) selRef.current = null; else { sel.anchor.row = Math.min(sel.anchor.row, max); sel.focus.row = Math.min(sel.focus.row, max); } } onChange(); toast("Đã xóa dòng — nhấn Ctrl+Z để hoàn tác", "info"); };
+  const removeRow = (i: number) => { if (chanXoaI(i)) { toast("Hàng đã duyệt / đã gửi duyệt bị khoá — không xoá được", "error"); return; } pushUndo(); cancelCut(); xoa(i, 1); recomputeAll(); const sel = selRef.current; if (sel) { const max = items.length - 1; if (max < 0) selRef.current = null; else { sel.anchor.row = Math.min(sel.anchor.row, max); sel.focus.row = Math.min(sel.focus.row, max); } } onChange(); toast("Đã xóa dòng — nhấn Ctrl+Z để hoàn tác", "info"); };
 
   // ── gợi ý kích thước theo rạp (danh mục từ /api/venues/catalog) ───────────────
   const closeSug = () => setSug(null);
@@ -2814,7 +2817,7 @@ function GridTableInner(props: GridTableProps) {
   const chuKy = (i: number, them: string) => {
     const it = items[i] as Record<string, unknown>;
     return [cauHinhSig, i, them, it.kind, it.label, it.name, it.detail, it.unit, it.quantity, it.quantityExact, it.days, it.shifts, it.unitPrice,
-      it.notes, it.internalNote, it.ns, it.luuKho, it.chungTu, it.approved, it.approvedAt, it.trangThaiDuyet, it.lyDoTra, khoaI(i), payCol ? JSON.stringify(daChiCua(i)) : "", vatCua(i), vatRiengCua(i),
+      it.notes, it.internalNote, it.ns, it.luuKho, it.chungTu, it.approved, it.approvedAt, it.trangThaiDuyet, it.lyDoTra, khoaI(i), chanXoaI(i), payCol ? JSON.stringify(daChiCua(i)) : "", vatCua(i), vatRiengCua(i),
       JSON.stringify(it.formulas || null), JSON.stringify(it._fxWarn || null), JSON.stringify(it._fxLoi || null),
       ((it.images as string[] | undefined) || []).map((x) => x.length).join(",")].join("\u0001");
   };
@@ -3058,7 +3061,7 @@ function GridTableInner(props: GridTableProps) {
       {approveCol && oDuyet && <td className="col-approve">{oDuyet(i)}</td>}
       {approveCol && !oDuyet && <td className="col-approve">{editable ? <label className="ap-wrap"><input name="approved" type="checkbox" checked={!!items[i].approved} disabled={!canApprove} data-xl="duyet" data-oc="approved" onChange={xuLyO} /> Duyệt</label> : (items[i].approved ? "✓" : "")}{items[i].approved && items[i].approvedAt ? <span className="ap-date"> ✓ {M.fmtDate(items[i].approvedAt)}</span> : null}</td>}
       {payCol && <td className="col-pay">{oThanhToan(i)}</td>}
-      {editable && <td className="col-action">{khoaI(i) ? null : <button className="rm-row" title="Xóa hàng" data-xl="xoa-dong" onClick={xuLyBam}>✕</button>}</td>}
+      {editable && <td className="col-action">{chanXoaI(i) ? null : <button className="rm-row" title="Xóa hàng" data-xl="xoa-dong" onClick={xuLyBam}>✕</button>}</td>}
     </>
   );
 

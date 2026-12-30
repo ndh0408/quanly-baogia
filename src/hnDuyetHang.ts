@@ -291,9 +291,13 @@ export function apThaoTacHangHn(tables: unknown, loai: ThaoTacHangHn, opt: { rid
 
 /**
  * KHOÁ HÀNG CHI PHÍ HCM / PHÍ KHÁCH HÀNG ĐÃ DUYỆT (chủ repo 2026-10-06: "khoá HCM như HN"). Duyệt ở đây vẫn là cờ
- * `approved` theo hàng (reconcileExtraApprovals). Hàng ĐÃ DUYỆT trong CSDL mà VẪN duyệt sau lần Lưu (người có quyền
- * duyệt không bỏ tích trong cùng lần Lưu) thì nội dung phải giữ nguyên — với MỌI người, kể cả admin; hàng đã duyệt
- * biến khỏi payload (xoá hàng / bảng / trang) cũng bị chặn. Muốn sửa / xoá: bỏ duyệt trước.
+ * `approved` theo hàng (reconcileExtraApprovals). Hàng ĐÃ DUYỆT trong CSDL mà VẪN duyệt sau lần Lưu thì nội dung phải giữ
+ * nguyên; hàng đã duyệt biến khỏi payload (xoá hàng / bảng / trang) cũng bị chặn — xoá thì bỏ duyệt trước, với MỌI người.
+ *
+ * NGƯỜI CÓ QUYỀN DUYỆT SỬA THẲNG ĐƯỢC (chị Lan Anh 2026-12-30: "cái nào duyệt rồi thì chỉ có chị Hồng được sửa") — `duocSua`.
+ * Bắt bỏ tích rồi tích lại thì giữa hai lần Lưu hàng rơi khỏi Quản lý dự án, Hóa đơn đầu vào, Duyệt chi và lệnh chi bị treo.
+ * Hàng kế toán đã ĐÁNH DẤU ĐÃ CHI vẫn khoá (nơi gọi loại nó khỏi `duocSua`): tiền đã ra thì số không đổi bằng một lần gõ.
+ * Hàng họ vừa sửa được báo qua `khiSua` để nơi gọi đóng lại dấu duyệt (người + giờ của lần sửa) và ghi nhật ký.
  *
  * Gọi trên bản CUỐI sẽ ghi (sau reconcile và sau reconcilePhamViTables), so với bản CSDL — bảng ngoài phạm vi đã được
  * lấy lại nguyên từ CSDL nên không báo oan. Vân tay hàng như `vanTayHangHn` nhưng KHÔNG gồm tên / mẫu bảng ("Chuyển
@@ -304,7 +308,11 @@ export function loiKhoaHangNoiBoDaDuyet(
   finalTables: unknown, dbTables: unknown,
   opts: { moCotNoiBo?: boolean; coNgayDb?: (t: Record<string, any>) => boolean; coNgayPl?: (t: Record<string, any>) => boolean;
     /** Mẫu của bảng có cột SỐ CA không (CSDL / payload) — như coNgay*. Không truyền = có (Số Ca, nếu hàng mang, vào vân tay). */
-    coCaDb?: (t: Record<string, any>) => boolean; coCaPl?: (t: Record<string, any>) => boolean } = {},
+    coCaDb?: (t: Record<string, any>) => boolean; coCaPl?: (t: Record<string, any>) => boolean;
+    /** Người lưu sửa thẳng được hàng đã duyệt này không (có quyền duyệt VÀ hàng chưa đánh dấu đã chi). Không truyền = không ai. */
+    duocSua?: (rid: string) => boolean;
+    /** Gọi cho từng hàng đã duyệt được sửa thẳng: hàng sẽ ghi (mutate được) + bản CSDL. */
+    khiSua?: (it: Record<string, any>, cu: Record<string, any>) => void } = {},
 ): (Error & { status: number; code: string }) | null {
   const coNgayDb = opts.coNgayDb ?? (() => true);
   const coNgayPl = opts.coNgayPl ?? coNgayDb;
@@ -315,32 +323,44 @@ export function loiKhoaHangNoiBoDaDuyet(
   // Hàng CŨ ghi trước khi sanitize chuẩn hoá số (không có quantity / unitPrice trong JSON): không có số tiền để so —
   // MỞ phần tiền (cùng luật fail-open của chốt duyệt / đã chi cũ, tests/extra-paid-preserved), vẫn khoá phần còn lại.
   const boTien = (it: Record<string, any>) => ({ ...it, quantity: null, unitPrice: null, days: null, shifts: null, quantityExact: null });
-  const truoc = new Map<string, { van: string; ten: string; khongTien: boolean }>();
+  const truoc = new Map<string, { van: string; ten: string; khongTien: boolean; it: Record<string, any> }>();
   for (const { t, it, ten } of hangTienHn(cuaLoai(dbTables))) {
     const r = chu(it.rid);
     if (!r || it.approved !== true || truoc.has(r)) continue;
     const khongTien = it.quantity == null && it.unitPrice == null;
-    truoc.set(r, { van: vanTayHangHn(khongTien ? boTien(it) : it, null, coNgayDb(t), !!opts.moCotNoiBo, coCaDb(t)), ten, khongTien });
+    truoc.set(r, { van: vanTayHangHn(khongTien ? boTien(it) : it, null, coNgayDb(t), !!opts.moCotNoiBo, coCaDb(t)), ten, khongTien, it });
   }
   if (!truoc.size) return null;
   const daThay = new Set<string>();
   const biSua: string[] = [];
+  const suaThang: [Record<string, any>, Record<string, any>][] = [];
   for (const { t, it, ten } of hangTienHn(cuaLoai(finalTables))) {
     const r = chu(it.rid);
     if (!r || daThay.has(r)) continue;
     daThay.add(r);
     const p = truoc.get(r);
-    if (p && it.approved === true && vanTayHangHn(p.khongTien ? boTien(it) : it, null, coNgayPl(t), !!opts.moCotNoiBo, coCaPl(t)) !== p.van) biSua.push(ten || p.ten);
+    if (p && it.approved === true && vanTayHangHn(p.khongTien ? boTien(it) : it, null, coNgayPl(t), !!opts.moCotNoiBo, coCaPl(t)) !== p.van) {
+      if (opts.duocSua?.(r)) suaThang.push([it, p.it]); else biSua.push(ten || p.ten);
+    }
   }
   const biXoa = [...truoc.entries()].filter(([r]) => !daThay.has(r)).map(([, p]) => p.ten);
-  if (!biSua.length && !biXoa.length) return null;
+  if (!biSua.length && !biXoa.length) {
+    for (const [it, cu] of suaThang) opts.khiSua?.(it, cu);
+    return null;
+  }
   const phan = [
     biSua.length ? `${biSua.length} hàng bị sửa: ${nhanHang(biSua)}` : "",
     biXoa.length ? `${biXoa.length} hàng bị xoá: ${nhanHang(biXoa)}` : "",
   ].filter(Boolean).join("; ");
+  // Người có quyền duyệt chỉ vướng hai ca: hàng đã đánh dấu đã chi, và xoá hàng đã duyệt.
+  if (opts.duocSua) return Object.assign(
+    httpError(409, `Không lưu được: ${phan}. Hàng kế toán đã đánh dấu ĐÃ CHI thì không sửa được, hàng ĐÃ DUYỆT thì không xoá được — ` +
+      "bỏ tích Duyệt của hàng đó và bấm Lưu trước, rồi mới sửa / xoá."),
+    { code: "hang-hcm-da-khoa" },
+  );
   return Object.assign(
     httpError(409, `Không lưu được: hàng Chi phí HCM / Phí khách hàng ĐÃ DUYỆT bị khoá — ${phan}. ` +
-      "Muốn sửa / xoá thì người có quyền duyệt bỏ tích Duyệt của hàng đó trước. Hãy chép lại phần vừa gõ, tải lại trang rồi làm tiếp."),
+      "Chỉ người có quyền duyệt sửa được hàng đó. Hãy chép lại phần vừa gõ, tải lại trang rồi làm tiếp."),
     { code: "hang-hcm-da-khoa" },
   );
 }

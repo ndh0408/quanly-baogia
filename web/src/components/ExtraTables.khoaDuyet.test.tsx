@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-// KHOÁ HÀNG CHI PHÍ HCM / PHÍ KH ĐÃ DUYỆT ở giao diện (chủ repo 2026-10-06: "khoá HCM như HN"). Hàng đã duyệt: mọi ô
-// tắt, không nút xoá — kể cả với người có quyền duyệt; ô tích Duyệt vẫn bấm được để BỎ duyệt, bỏ là mở lại ngay. NS ·
+// KHOÁ HÀNG CHI PHÍ HCM / PHÍ KH ĐÃ DUYỆT ở giao diện. Người không có quyền duyệt: mọi ô tắt, không nút xoá. Người CÓ quyền
+// duyệt (chị Lan Anh 2026-12-30: "cái nào duyệt rồi thì chỉ có chị Hồng được sửa"): sửa thẳng được, trừ hàng đã chi; xoá thì
+// phải bỏ tích Duyệt trước. NS ·
 // Chứng từ · Lưu kho mở khi nơi gọi cho (`moCotNoiBo`). Máy chủ chặn thật (409 'hang-hcm-da-khoa' — tests/hcm-khoa-…).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -22,32 +23,53 @@ beforeEach(() => { toastGoi.length = 0; thung = document.createElement("div"); d
 afterEach(() => { act(() => goc.unmount()); thung.remove(); document.body.innerHTML = ""; });
 
 const dong = (i: number) => thung.querySelector(`table.excel-table tr[data-row="${i}"]`) as HTMLTableRowElement;
-function dung(moCotNoiBo: boolean) {
+function dung(moCotNoiBo: boolean, canApprove = false, daCo: Record<string, unknown> = {}) {
   const sheet = { id: 1, templateId: 1, extraTables: [{ category: "hcm", templateId: 1, name: "HCM", items: [
-    hang({ name: "Đã duyệt", rid: "d", approved: true, approvedAt: "2026-10-01T00:00:00.000Z" }),
+    hang({ name: "Đã duyệt", rid: "d", approved: true, approvedAt: "2026-10-01T00:00:00.000Z", ...daCo }),
     hang({ name: "Chưa duyệt", rid: "c", approved: false }),
   ] }] as unknown as ExtraTable[] };
-  act(() => { goc.render(<ExtraTables sheet={sheet} templates={MAU} companyId={1} editable canApprove moCotNoiBo={moCotNoiBo} onMarkDirty={() => {}} />); });
+  act(() => { goc.render(<ExtraTables sheet={sheet} templates={MAU} companyId={1} editable canApprove={canApprove} moCotNoiBo={moCotNoiBo} onMarkDirty={() => {}} />); });
   act(() => { (thung.querySelector(".khoi-sheet-nut") as HTMLButtonElement).click(); });
   return sheet;
 }
 
 describe("ExtraTables — hàng đã duyệt bị khoá", () => {
-  it("người CÓ quyền duyệt: ô hàng đã duyệt tắt, không nút xoá; hàng chưa duyệt sửa được; ô Duyệt vẫn bấm được", () => {
+  it("người CÓ quyền duyệt: sửa thẳng ô hàng đã duyệt, hàng vẫn duyệt, không bị hoàn; không có nút xoá", () => {
+    const sheet = dung(false, true);
+    const o = dong(0).querySelector<HTMLInputElement>('input[name="unitPrice"]')!;
+    expect(o.disabled).toBe(false);
+    expect(dong(0).querySelector(".rm-row")).toBeNull();
+    act(() => { o.focus(); o.value = "2500"; o.dispatchEvent(new Event("input", { bubbles: true })); o.blur(); });
+    const items = sheet.extraTables[0].items as unknown as Record<string, unknown>[];
+    expect(items[0]).toMatchObject({ unitPrice: 2500, approved: true });
+    // xoá lọt (cắt / Ctrl+-): chèn lại đúng BẢN VỪA SỬA
+    items.splice(0, 1);
+    act(() => { const t = thung.querySelector<HTMLInputElement>('input[name="tenSheet"]')!; t.value = "HCM"; t.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(items[0]).toMatchObject({ rid: "d", unitPrice: 2500, approved: true });
+    expect(toastGoi).toHaveLength(1);
+  });
+
+  it("người CÓ quyền duyệt nhưng hàng ĐÃ CHI → vẫn khoá", () => {
+    dung(false, true, { paid: true });
+    expect(dong(0).querySelector<HTMLInputElement>('input[name="unitPrice"]')!.disabled).toBe(true);
+  });
+
+  it("người KHÔNG có quyền duyệt: ô hàng đã duyệt tắt, không nút xoá, không bấm được ô Duyệt; hàng chưa duyệt sửa được", () => {
     dung(false);
     expect(dong(0).querySelector<HTMLInputElement>('input[name="unitPrice"]')!.disabled).toBe(true);
     expect(dong(0).querySelector<HTMLTextAreaElement>('textarea[name="name"]')!.disabled).toBe(true);
     expect(dong(0).querySelector<HTMLTextAreaElement>('textarea[name="ns"]')!.disabled).toBe(true);
     expect(dong(0).querySelector(".rm-row")).toBeNull();
-    expect(dong(0).querySelector<HTMLInputElement>('input[name="approved"]')!.disabled).toBe(false);
+    expect(dong(0).querySelector<HTMLInputElement>('input[name="approved"]')!.disabled).toBe(true);
     expect(dong(1).querySelector<HTMLInputElement>('input[name="unitPrice"]')!.disabled).toBe(false);
     expect(dong(1).querySelector(".rm-row")).not.toBeNull();
   });
 
-  it("bỏ tích Duyệt → hàng mở lại ngay", () => {
-    dung(false);
+  it("bỏ tích Duyệt → hàng mở lại ngay, kể cả nút xoá", () => {
+    dung(false, true);
     act(() => { dong(0).querySelector<HTMLInputElement>('input[name="approved"]')!.click(); });
     expect(dong(0).querySelector<HTMLInputElement>('input[name="unitPrice"]')!.disabled).toBe(false);
+    expect(dong(0).querySelector(".rm-row")).not.toBeNull();
   });
 
   it("moCotNoiBo: NS · Chứng từ · Lưu kho của hàng đã duyệt mở, tiền vẫn khoá", () => {
@@ -77,7 +99,7 @@ describe("ExtraTables — sửa lọt vào hàng đã duyệt bị hoàn lại n
     expect(dong(0).querySelector<HTMLInputElement>('input[name="unitPrice"]')!.disabled, "lưới vẽ lại từ model đã hoàn").toBe(true);
   });
   it("người duyệt BỎ tích trước → sửa / xoá sau đó KHÔNG bị hoàn", () => {
-    const sheet = dung(false);
+    const sheet = dung(false, true);
     const items = sheet.extraTables[0].items as unknown as Record<string, unknown>[];
     act(() => { dong(0).querySelector<HTMLInputElement>('input[name="approved"]')!.click(); });
     items[0].unitPrice = 5000;

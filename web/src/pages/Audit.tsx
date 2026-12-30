@@ -118,6 +118,7 @@ const FIELD_LABEL: Record<string, string> = {
   vatProofId: "Hóa đơn VAT (mã)", vatProofSha256: "Dấu vân tay hóa đơn VAT", loai: "Loại chứng từ", noiBo: "Xem từ bảng nội bộ",
   // Đổi khách hàng (danh mục) của báo giá: máy chủ ghi MÃ + TÊN ở `khachHang` (đọc được) và số id ở `customerId` (kỹ thuật — ẩn, xem diffRows).
   khachHang: "Khách hàng (danh mục)",
+  suaHangDaDuyet: "Sửa hàng đã duyệt",   // người có quyền duyệt sửa thẳng hàng Chi phí HCM / Phí KH đã duyệt (quote.update)
   // Tài khoản / hồ sơ nhân sự / danh bạ (hay gặp ở user.*, personnel.*, employee.*)
   fullName: "Họ tên", displayName: "Tên hiển thị", username: "Tên đăng nhập", email: "Email", phone: "Điện thoại",
   active: "Kích hoạt", company: "Công ty", projectName: "Tên dự án", projectNameContract: "Tên hợp đồng", projectCode: "Mã dự án",

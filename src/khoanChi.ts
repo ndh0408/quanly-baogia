@@ -295,6 +295,17 @@ export function tapDaChi(side: string, tables: unknown, khoan: Map<string, Pick<
   return out;
 }
 
+/** Như tapDaChi nhưng CHỈ khoản đã chi ĐỦ (cờ "Đã chi" của cả khoản — đúng thứ màn soạn hiện "✓ Đã TT"). Khoản mới chi vài lần
+ *  thì người có quyền duyệt còn sửa được tổng (phát sinh thêm): phần đã chi giữ nguyên, phần còn lại đổi theo. */
+export function tapDaChiDu(side: string, tables: unknown, khoan: Parameters<typeof tapDaChi>[2]): Set<string> {
+  const out = new Set<string>();
+  for (const { it } of hangCuaPhia(side, tables)) {
+    const rid = chu(it.rid);
+    if (rid && trangThaiHieuLuc(khoan.get(khoaKhoanChi(side, rid)), it).paid) out.add(rid);
+  }
+  return out;
+}
+
 /**
  * KT-4 — tên các hàng ĐÃ CHI có ở bản CSDL (`truoc`) mà `rid` vắng mặt ở bản sắp ghi (`sau`).
  *

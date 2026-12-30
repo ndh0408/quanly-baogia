@@ -50,7 +50,7 @@ import { hangHoaDonDauVao, hangKhoanBaoGiaDaXoa, type HangDauVao } from "../inpu
 // import ngược vào tệp này [K4]. Export lại: listProjects / gdprService vẫn gọi qua đây như trước.
 import { bangNoiBoTheoSheet, bangHnTheoBaoGia } from "../bangNoiBoSql.js";
 export { bangNoiBoTheoSheet, bangHnTheoBaoGia };
-import { anLichSuChungTu, bangCuaSheets, hangCuaPhia, tapDaChi, hangDaChiBiMat, tachRidTrung, loiHangDaChi, loiCoMa, chuanHoaRidTrung, hangVetThieuRid, loiVetThieuRid, sapTheoThuTu } from "../khoanChi.js";
+import { anLichSuChungTu, bangCuaSheets, hangCuaPhia, tapDaChi, tapDaChiDu, docLanChi, khoaKhoanChi, type KhoanChiNap, hangDaChiBiMat, tachRidTrung, loiHangDaChi, loiCoMa, chuanHoaRidTrung, hangVetThieuRid, loiVetThieuRid, sapTheoThuTu } from "../khoanChi.js";
 import { docKhoanChiTrongTx, docKhoanChiTheoBaoGia, docAnhTheoKhoan, phuKeToanDanhSach, khoanDaChiCuaBaoGia } from "./inputInvoiceService.js";
 
 /**
@@ -99,6 +99,31 @@ function soTienHang(it: any): string | null {
   return `${Number(q) || 0}|${Number(dg) || 0}|${it?.days != null ? Number(it.days) : ""}${it?.shifts != null ? `|ca${Number(it.shifts)}` : ""}`;
 }
 
+/** Một hàng đã duyệt mà người có quyền duyệt sửa thẳng. `baoAi`: kế toán đang có lệnh chi CHƯA trả trên hàng mà số tiền vừa đổi. */
+type SuaHangDaDuyet = { hang: string; truoc: string; sau: string; baoAi: number[] };
+
+/**
+ * Phần `duocSua` / `khiSua` của loiKhoaHangNoiBoDaDuyet cho người đang Lưu: có quyền duyệt thì sửa thẳng hàng đã duyệt (trừ hàng
+ * đã chi đủ), dấu duyệt đóng lại theo LẦN SỬA NÀY — con số mới là do họ duyệt, lúc này. Không quyền → {} (khoá).
+ */
+function suaThangHangDaDuyet(req: Request, tablesDb: unknown, khoan: Map<string, KhoanChiNap>, nhatKy: SuaHangDaDuyet[]) {
+  if (!can(req.session, P.QUOTE_INTERNAL_APPROVE)) return {};
+  const daChiDu = tapDaChiDu("sheet", tablesDb, khoan);
+  const so = (v: unknown) => new Intl.NumberFormat("vi-VN").format(Number(v) || 0);
+  const ta = (x: any) => `${String(x?.name || "(không tên)").slice(0, 80)}: ${so(x?.quantity)} × ${so(x?.unitPrice)}`
+    + `${x?.days != null ? ` × ${so(x.days)} ngày` : ""}${x?.shifts != null ? ` × ${so(x.shifts)} ca` : ""}`;
+  return {
+    duocSua: (rid: string) => !daChiDu.has(rid),
+    khiSua: (it: Record<string, any>, cu: Record<string, any>) => {
+      it.approvedAt = new Date().toISOString();
+      it.approvedBy = req.session.userId ?? null;
+      const lenh = soTienHang(it) === soTienHang(cu) ? [] : docLanChi(khoan.get(khoaKhoanChi("sheet", String(it.rid).trim()))?.paymentParts);
+      nhatKy.push({ hang: String(it.name || cu.name || "(không tên)").slice(0, 80), truoc: ta(cu), sau: ta(it),
+        baoAi: [...new Set(lenh.filter((d) => !d.chiLuc && !d.tuChoiLuc && d.byId != null).map((d) => d.byId as number))] });
+    },
+  };
+}
+
 export function reconcileExtraApprovals(sheets: any[], existingSheets: any[], isAdmin: boolean, approverId: number) {
   if (!Array.isArray(sheets)) return;
   const prior = new Map();   // rid -> { approved, approvedAt, approvedBy, tien }
@@ -125,7 +150,7 @@ export function reconcileExtraApprovals(sheets: any[], existingSheets: any[], is
           if (daDung.has(it.rid)) p = null;
           else {
             daDung.add(it.rid);
-            // Sửa hàng ĐÃ DUYỆT (tiền hay nội dung) giờ bị chặn với MỌI người — kể cả người có quyền duyệt — bằng
+            // Sửa hàng ĐÃ DUYỆT (tiền hay nội dung): chỉ người có quyền duyệt — người khác bị chặn bằng
             // `loiKhoaHangNoiBoDaDuyet` (src/hnDuyetHang.ts, 409 'hang-hcm-da-khoa') trên bản CUỐI sẽ ghi, sau khi chốt
             // đã chi báo trước. Chốt 400 cũ ở đây (chỉ người không có quyền duyệt, chỉ số tiền) đã được nó thay.
           }
@@ -625,7 +650,7 @@ function catRidMuonNgoaiPhamVi(bangPayload: unknown[], bangGiu: unknown[], bangS
  *   · `carrySheetState` bê trạng thái mức sheet (số hoá đơn, chữ ký) — không xoá thì không phải bê.
  * Khoá QuoteSheet TRƯỚC Quote, đúng thứ tự mọi đường ghi khác đang dùng (chống deadlock).
  */
-async function ghiVungNoiBoDuocGiao(tx: TxClient, id: number, ptSheets: any[], choPhep: Set<string>, req: Request) {
+async function ghiVungNoiBoDuocGiao(tx: TxClient, id: number, ptSheets: any[], choPhep: Set<string>, req: Request, suaHangDuyet: SuaHangDaDuyet[]) {
   await tx.$queryRaw`SELECT id FROM "QuoteSheet" WHERE "quoteId" = ${id} ORDER BY id FOR UPDATE`;
   const sheetsDb: any[] = await tx.quoteSheet.findMany({ where: { quoteId: id }, orderBy: { id: "asc" }, select: { id: true, order: true, extraTables: true } });
   // KT-5: khoá Quote (SAU QuoteSheet — đúng thứ tự mọi đường ghi) RỒI mới đọc khoản kế toán. Kế toán ghi khoản dưới
@@ -679,13 +704,14 @@ async function ghiVungNoiBoDuocGiao(tx: TxClient, id: number, ptSheets: any[], c
   // KT-4: hàng ĐÃ CHI không được biến mất qua đường Lưu.
   const mat = hangDaChiBiMat("sheet", bangCuaSheets(sheetsDb), bangCuaSheets(toWrite), daChi);
   if (mat.length) throw loiHangDaChi(mat);
-  // Hàng HCM / Phí KH ĐÃ DUYỆT khoá với mọi người (409). Account phụ: NS · Chứng từ · Lưu kho chỉ mở khi có quyền duyệt.
+  // Hàng HCM / Phí KH ĐÃ DUYỆT: chỉ người có quyền duyệt sửa (409). Account phụ: NS · Chứng từ · Lưu kho chỉ mở khi có quyền duyệt.
   const dsMau = await dsMauBangNoiBo();
   const ctyId = (await tx.quote.findFirst({ where: { id }, select: { companyId: true } }))?.companyId ?? null;
   const loiKhoa = loiKhoaHangNoiBoDaDuyet(bangCuaSheets(toWrite), bangCuaSheets(sheetsDb), {
     moCotNoiBo: can(req.session, P.QUOTE_INTERNAL_APPROVE),
     coNgayDb: (t) => bangNoiBoCoNgay(t, ctyId, dsMau),
     coCaDb: (t) => bangNoiBoCoCa(t, ctyId, dsMau),
+    ...suaThangHangDaDuyet(req, bangCuaSheets(sheetsDb), khoan, suaHangDuyet),
   });
   if (loiKhoa) throw loiKhoa;
 
@@ -881,6 +907,7 @@ export async function updateQuote(req: Request) {
   };
 
   let updated;
+  const suaHangDuyet: SuaHangDaDuyet[] = [];   // hàng đã duyệt mà người có quyền duyệt sửa thẳng → nhật ký
   if (Array.isArray(b.sheets)) {
     // Tiền KHÔNG phụ thuộc extraTables (computeQuoteTotals chỉ đọc `sh.items` — src/money.ts:81),
     // nên tính tổng ở NGOÀI transaction là an toàn và giữ transaction ngắn nhất có thể.
@@ -1008,14 +1035,15 @@ export async function updateQuote(req: Request) {
       // 400 (không 409): màn soạn giữ nguyên phần đang soạn và toast câu báo nêu tên hàng.
       const matSheet = hangDaChiBiMat("sheet", bangCuaSheets(sheetsTuoi), bangCuaSheets(b.sheets), daChiSheet);
       if (matSheet.length) throw loiHangDaChi(matSheet);
-      // Hàng Chi phí HCM / Phí KH ĐÃ DUYỆT khoá với MỌI người (409 'hang-hcm-da-khoa') — trên bản cuối (bảng ngoài phạm vi
-      // đã lấy lại từ CSDL). NS · Chứng từ · Lưu kho (theo dõi sau duyệt) vẫn mở cho chủ / người có quyền duyệt.
+      // Hàng Chi phí HCM / Phí KH ĐÃ DUYỆT chỉ người có quyền duyệt sửa được (409 'hang-hcm-da-khoa') — trên bản cuối (bảng ngoài
+      // phạm vi đã lấy lại từ CSDL). NS · Chứng từ · Lưu kho (theo dõi sau duyệt) vẫn mở cho chủ / người có quyền duyệt.
       const loiKhoaSheet = loiKhoaHangNoiBoDaDuyet(bangCuaSheets(b.sheets), bangCuaSheets(sheetsTuoi), {
         moCotNoiBo: !laAccountPhu(req.session, existing) || can(req.session, P.QUOTE_INTERNAL_APPROVE),
         coNgayDb: (t) => bangNoiBoCoNgay(t, existing.companyId, dsMauHn),
         coNgayPl: (t) => bangNoiBoCoNgay(t, data.companyId ?? existing.companyId, dsMauHn),
         coCaDb: (t) => bangNoiBoCoCa(t, existing.companyId, dsMauHn),
         coCaPl: (t) => bangNoiBoCoCa(t, data.companyId ?? existing.companyId, dsMauHn),
+        ...suaThangHangDaDuyet(req, bangCuaSheets(sheetsTuoi), khoan, suaHangDuyet),
       });
       if (loiKhoaSheet) throw loiKhoaSheet;
       // Bảng Hà Nội (nếu payload có): chốt + reconcile trên bản Quote vừa khoá — TRƯỚC khi xoá trang.
@@ -1076,7 +1104,7 @@ export async function updateQuote(req: Request) {
     }
     updated = await prisma.$transaction(async (tx) => {
       // Khoá QuoteSheet TRƯỚC Quote (chotKhoaLacQuan) — đúng thứ tự của mọi đường ghi khác.
-      if (vungNoiBo) await ghiVungNoiBoDuocGiao(tx, id, vungNoiBo, catChoPhep, req);
+      if (vungNoiBo) await ghiVungNoiBoDuocGiao(tx, id, vungNoiBo, catChoPhep, req, suaHangDuyet);
       if (tVat) {
         // TÍNH LẠI TỔNG TỪ HẠNG MỤC TƯƠI, SAU KHI ĐÃ KHOÁ QuoteSheet (MONEY-06). `existing` đọc NGOÀI
         // transaction: một lần Lưu sheet chen giữa lúc đó và lúc ghi làm lần đổi VAT này ghi tổng tính
@@ -1135,9 +1163,14 @@ export async function updateQuote(req: Request) {
   await audit(req, "quote.update", {
     resource: "quote",
     resourceId: id,
-    before: { total: Number(existing.total), status: existing.status, ...(khachNhatKy ? { customerId: existing.customerId ?? null, khachHang: khachNhatKy.cu } : {}) },
-    after: { total: Number(updated.total), status: updated.status, reopened, ...(khachNhatKy ? { customerId: updated.customerId ?? null, khachHang: khachNhatKy.moi } : {}) },
+    before: { total: Number(existing.total), status: existing.status, ...(suaHangDuyet.length ? { suaHangDaDuyet: suaHangDuyet.map((x) => x.truoc) } : {}), ...(khachNhatKy ? { customerId: existing.customerId ?? null, khachHang: khachNhatKy.cu } : {}) },
+    after: { total: Number(updated.total), status: updated.status, reopened, ...(suaHangDuyet.length ? { suaHangDaDuyet: suaHangDuyet.map((x) => x.sau) } : {}), ...(khachNhatKy ? { customerId: updated.customerId ?? null, khachHang: khachNhatKy.moi } : {}) },
   });
+  // Số tiền hàng đã duyệt đổi khi kế toán còn lệnh chi chưa trả trên hàng đó → báo người lập lệnh kiểm lại (lệnh giữ nguyên số cũ).
+  for (const x of suaHangDuyet) for (const ai of x.baoAi) if (ai !== userId) {
+    await notify(ai, { title: `Số tiền khoản chi đã đổi: ${x.hang}`, body: `${x.truoc} → ${x.sau}. Lệnh chi chưa trả vẫn giữ số cũ, vào Hóa đơn đầu vào kiểm lại.`,
+      link: "#/invoices-in", resource: "quote", resourceId: id, important: true }).catch(() => {});
+  }
   if (reopened) {
     await audit(req, "quote.reopened", { resource: "quote", resourceId: id });
     await notify(existing.createdById, {

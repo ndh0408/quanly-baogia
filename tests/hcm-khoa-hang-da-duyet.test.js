@@ -1,8 +1,9 @@
 /**
  * KHOÁ HÀNG CHI PHÍ HCM / PHÍ KHÁCH HÀNG ĐÃ DUYỆT (chủ repo 2026-10-06: "khoá HCM như HN" — "cái nào đã duyệt thì không
  * cho sửa"). Trên CSDL thật, qua đúng các đường Lưu:
- *   · hàng đã duyệt KHÔNG AI sửa / xoá được — kể cả admin (người có quyền duyệt) → 409 'hang-hcm-da-khoa', CSDL nguyên;
- *   · bỏ tích Duyệt (người có quyền) trong cùng lần Lưu, hoặc trước đó → sửa / xoá được;
+ *   · hàng đã duyệt: người KHÔNG có quyền duyệt sửa → 409 'hang-hcm-da-khoa', CSDL nguyên;
+ *   · người CÓ quyền duyệt sửa thẳng được, hàng vẫn duyệt (chị Lan Anh 2026-12-30: "cái nào duyệt rồi thì chỉ có chị Hồng được
+ *     sửa") — trừ hàng đã chi đủ; XOÁ hàng đã duyệt thì ai cũng phải bỏ tích trước;
  *   · NS · Chứng từ · Lưu kho (theo dõi sau duyệt) của hàng đã duyệt vẫn cập nhật được bởi chủ báo giá;
  *   · account phụ chỉ có vùng HCM (đường ghiVungNoiBoDuocGiao) cũng bị khoá;
  *   · dữ liệu CŨ đã duyệt (ghi thẳng vào CSDL, không migration) bị khoá như nhau, tiền không đổi.
@@ -68,16 +69,38 @@ describe.runIf(dbAvailable)("Chi phí HCM / Phí KH — hàng ĐÃ DUYỆT bị 
     await prisma.user.deleteMany({ where: { username: { startsWith: TAG } }, hardDelete: true, includeDeleted: true }).catch(() => {});
   });
 
-  it("chủ (không có quyền duyệt) VÀ admin (có quyền duyệt) sửa tiền / tên hàng đã duyệt → 409 'hang-hcm-da-khoa', CSDL nguyên", async () => {
-    for (const u of [chuU, adminU]) {
-      const ag = await dangNhap(u);
-      for (const sua of [(items) => { tim(items, "d1").unitPrice = 9999; }, (items) => { tim(items, "d1").name = "Thuê xe (đổi)"; }]) {
-        const r = await luu(ag, sua);
-        expect(r.status, `${u.username}: ${JSON.stringify(r.body).slice(0, 200)}`).toBe(409);
-        expect(r.body.code).toBe("hang-hcm-da-khoa");
-      }
+  it("chủ (không có quyền duyệt) sửa tiền / tên hàng đã duyệt → 409 'hang-hcm-da-khoa', CSDL nguyên", async () => {
+    const ag = await dangNhap(chuU);
+    for (const sua of [(items) => { tim(items, "d1").unitPrice = 9999; }, (items) => { tim(items, "d1").name = "Thuê xe (đổi)"; }]) {
+      const r = await luu(ag, sua);
+      expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBe(409);
+      expect(r.body.code).toBe("hang-hcm-da-khoa");
     }
     expect(await hangDb("d1")).toMatchObject({ unitPrice: 1000, name: "Thuê xe", approved: true });
+  });
+
+  it("người CÓ quyền duyệt sửa thẳng: hàng vẫn duyệt, dấu duyệt theo lần sửa, nhật ký ghi trước / sau, kế toán còn lệnh chưa trả được báo", async () => {
+    const lan = (id, dau = {}) => ({ id, amount: 400, method: "chuyen-khoan", byId: phuU.id, byName: "kt", at: "2026-12-01T00:00:00.000Z", ...dau });
+    const e = await prisma.inputInvoiceEntry.create({ data: { quoteId, side: "sheet", rid: "d2", source: "trang", rowSnapshot: {}, paymentParts: [lan("l1", { duyetLuc: "2026-12-02T00:00:00.000Z" })] } });
+    const admin = await dangNhap(adminU);
+    const r = await luu(admin, (items) => { Object.assign(tim(items, "d2"), { unitPrice: 1200, name: "Băng rôn lớn" }); });
+    expect(r.status, JSON.stringify(r.body).slice(0, 300)).toBe(200);
+    const d2 = await hangDb("d2");
+    expect(d2).toMatchObject({ unitPrice: 1200, name: "Băng rôn lớn", approved: true, approvedBy: adminU.id });
+    expect(Date.parse(d2.approvedAt)).toBeGreaterThan(Date.now() - 60_000);
+    expect(await hangDb("d1"), "hàng không đụng thì giữ dấu duyệt cũ").toMatchObject({ approved: true, approvedAt: "2026-09-20T03:00:00.000Z", approvedBy: 1 });
+    const nk = await prisma.auditEvent.findFirst({ where: { resource: "quote", resourceId: String(quoteId), action: "quote.update" }, orderBy: { id: "desc" } });
+    expect(nk.before.suaHangDaDuyet).toEqual(["Băng rôn: 1 × 1.000"]);
+    expect(nk.after.suaHangDaDuyet).toEqual(["Băng rôn lớn: 1 × 1.200"]);
+    expect(await prisma.notification.count({ where: { userId: phuU.id, title: { contains: "Băng rôn lớn" } } })).toBe(1);
+    // bỏ tích → sửa → tích lại rồi mới Lưu cũng là một lần sửa thẳng (trước đây bị 409)
+    expect((await luu(admin, (items) => { Object.assign(tim(items, "d2"), { unitPrice: 1000, name: "Băng rôn", approved: true }); })).status).toBe(200);
+    // kế toán đã chi ĐỦ → khoá cả với người có quyền duyệt
+    await prisma.inputInvoiceEntry.update({ where: { id: e.id }, data: { paid: true, paidAt: new Date(), paymentParts: [lan("l1", { amount: 1000, duyetLuc: "2026-12-02T00:00:00.000Z", chiLuc: "2026-12-03T00:00:00.000Z" })] } });
+    const chan = await luu(admin, (items) => { tim(items, "d2").unitPrice = 5; });
+    expect(chan.status, JSON.stringify(chan.body).slice(0, 200)).toBe(409);
+    expect((await hangDb("d2")).unitPrice).toBe(1000);
+    await prisma.inputInvoiceEntry.delete({ where: { id: e.id } });
   });
 
   it("XOÁ hàng đã duyệt → 409 (kể cả admin); hàng chưa duyệt sửa / xoá tự do", async () => {

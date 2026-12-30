@@ -198,7 +198,9 @@ Hai loại **Chi Phí HCM** và **Phí Khách Hàng** có cột **Duyệt** theo
 
 - chỉ người có quyền `quote:internal:approve` tick được (mặc định: admin);
 - **chỉ hàng đã duyệt mới cộng vào tổng**, kèm dấu ngày duyệt + người duyệt;
-- hàng đã duyệt bị khoá (muốn sửa / xoá phải bỏ tích Duyệt), nhưng **bảng vẫn thêm hàng mới được** bằng
+- hàng đã duyệt thì **chỉ người có quyền duyệt sửa được**, sửa thẳng không cần bỏ tích (dấu duyệt đóng lại theo lần sửa, nhật ký
+  ghi số trước / sau); hàng kế toán đã đánh dấu đã chi và việc xoá hàng thì phải bỏ tích Duyệt trước;
+- **bảng đã có hàng duyệt vẫn thêm hàng mới được** bằng
   thanh "+ Thêm hàng" chung ở đáy trang (thanh trỏ theo bảng đang mở); hàng mới ở trạng thái chưa duyệt;
 - chốt chặn nằm ở **server**, khớp theo `rid` từng hàng
   (`reconcileExtraApprovals` trong [`src/services/quoteService.ts`](../../src/services/quoteService.ts)) —

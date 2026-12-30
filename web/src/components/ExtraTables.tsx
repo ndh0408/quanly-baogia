@@ -194,10 +194,16 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
   const tables = sheet.extraTables;
   // KHOÁ HÀNG ĐÃ DUYỆT (2026-10-06, như bảng HN — cùng cơ chế lib/giuHangKhoa): hàng HCM / Phí KH đã duyệt lúc nạp bị
   // hoàn lại ngay khi một đường sửa nhiều ô chạm vào nó; bỏ tích Duyệt (người có quyền) là thôi giữ.
+  // Từ 2026-12-30 (chị Lan Anh: "cái nào duyệt rồi thì chỉ có chị Hồng được sửa") người có quyền duyệt sửa THẲNG, không phải bỏ
+  // tích — bỏ tích là hàng rơi khỏi Quản lý dự án / Hóa đơn đầu vào / Duyệt chi cho tới lần tích lại. Vẫn khoá với họ: hàng kế
+  // toán đã đánh dấu đã chi; và không ai xoá thẳng được hàng đã duyệt. Khớp máy chủ (suaThangHangDaDuyet).
+  const daDuyetHang = (it: Record<string, unknown>) => it.approved === true;
+  const daChiHang = (it: Record<string, unknown>) => (daChi?.get(String(it.rid ?? ""))?.paid ?? it.paid) === true;
+  const khoaHangDuyet = (it: Record<string, unknown>) => daDuyetHang(it) && (!canApprove || daChiHang(it));
   const giuKhoa = useGiuHangKhoa({
-    bangs: tables, moCotNoiBo,
-    khoa: (it) => it.approved === true,
-    thongBao: "Hàng đã duyệt bị khoá — phần sửa vào hàng đó đã được hoàn lại. Bỏ tích Duyệt trước nếu cần sửa.",
+    bangs: tables, moCotNoiBo, khoa: khoaHangDuyet, khongXoa: daDuyetHang,
+    thongBao: canApprove ? "Hàng đã duyệt không xoá được, hàng đã chi không sửa được — đã hoàn lại. Bỏ tích Duyệt trước nếu cần."
+      : "Hàng đã duyệt bị khoá — phần sửa vào hàng đó đã được hoàn lại. Chỉ người có quyền duyệt sửa được.",
   });
   tables.forEach((x) => { if (x._k == null) x._k = nextK(); (x.items || []).forEach((it) => { if (it._k == null) it._k = nextK(); }); });
 
@@ -345,9 +351,10 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                       onDangDung={thanhChung ? () => troThanh(active) : undefined}
                       usesDays={usesDays} usesShifts={usesShifts} showDetail={showDetail} addrDetail={addrDetail} numberSubs={numberSubs} editable={suaDuoc(cat)} internalNote={false} cotNoiBo
                       approveCol={t.category === "hcm" || t.category === "khach"} canApprove={canApprove}
-                      /* KHOÁ HÀNG ĐÃ DUYỆT (2026-10-06, như bảng HN): ô tắt, không xoá được — kể cả với người có quyền duyệt.
-                         Bỏ tích Duyệt là mở lại ngay; máy chủ chặn bản CSDL đã duyệt (409 'hang-hcm-da-khoa'). */
-                      khoaHang={(it) => it.approved === true && (t.category === "hcm" || t.category === "khach")}
+                      /* KHOÁ HÀNG ĐÃ DUYỆT: ô tắt với người không có quyền duyệt (xem khoaHangDuyet ở trên); không ai xoá thẳng được.
+                         Máy chủ chặn trên bản CSDL đã duyệt (409 'hang-hcm-da-khoa'). */
+                      khoaHang={(it) => khoaHangDuyet(it as unknown as Record<string, unknown>)}
+                      khongXoaHang={(it) => daDuyetHang(it as unknown as Record<string, unknown>)}
                       moCotNoiBoKhiKhoa={moCotNoiBo}
                       payCol={t.category === "hcm" || t.category === "khach"} daChi={daChi}
                       groupSubtotal={!!t.groupSubtotal} onGroupSubtotal={(v) => { t.groupSubtotal = v; onChange(); }} onChange={onChange}
