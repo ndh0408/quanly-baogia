@@ -12,12 +12,14 @@ Hệ thống **không đánh phiên bản theo semver** — nó là công cụ n
 không phát hành gói. Nên nhật ký gom **theo ngày**, và "phiên bản" của một bản triển khai chính là
 git SHA của nó (xem [docs/operations/DEPLOYMENT.md](docs/operations/DEPLOYMENT.md)).
 
-**1150 commit**, từ 2026-05-29 tới 2026-12-30.
+**1152 commit**, từ 2026-05-29 tới 2026-12-30.
 
 ---
 
 ## 2026-12-30
 
+- `01e4c6b` feat(chi phí nội bộ): người có quyền duyệt sửa thẳng hàng đã duyệt, không phải bỏ tích — chuỗi duyệt chi không bị ngắt
+- `f9dcb1d` docs(CHANGELOG): sinh lại cho thêm hàng sau khi duyệt
 - `dad8de4` fix(chi phí nội bộ): thanh "+ Thêm hàng" chung ở đáy đi theo bảng đang mở — bảng đã có hàng duyệt vẫn thêm hàng được
 
 ## 2026-12-23
