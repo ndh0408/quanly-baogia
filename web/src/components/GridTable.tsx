@@ -655,7 +655,9 @@ function GridTableInner(props: GridTableProps) {
     for (let pass = 0; pass < Math.max(8, soFx + 1); pass++) {
       let ch = false;
       const tn = tinhTongNhom();
-      for (let i = 0; i < items.length; i++) { const it = items[i]; if (!it.formulas) continue; const rec = it as Record<string, unknown>; for (const f in it.formulas) { if (vong.has(khoaO(i, f))) { datCoVong(i, f); continue; } if (coThamChieuHong(it, f)) continue; fxVongRef.current = false; const v = evalFormula(it.formulas[f], refsCho(i, tn)); if (v === null && !fxVongRef.current) { if (NUMERIC.has(f) && khoaO(i, f) !== oDangGo) datCoVong(i, f); continue; } ghiCoVong(i, f); if (v === null || fxVongRef.current) continue; if (NUMERIC.has(f)) { if (!(typeof rec[f] === "number" && chiLechDauPhayDong(v, rec[f] as number))) { rec[f] = v; ch = true; } } else { const sv = M.fmtNumCell(v); if (rec[f] !== sv) { rec[f] = sv; ch = true; } } } }
+      // Hàng KHOÁ (đã duyệt / đã gửi) không tính lại: số đã duyệt đứng yên dù hàng nó tham chiếu đổi. Tính lại thì giuHangKhoa
+      // hoàn từng phím gõ ở hàng KHÁC (toast + dựng lại lưới, mất chỗ đang gõ), và máy chủ cũng trả 409.
+      for (let i = 0; i < items.length; i++) { const it = items[i]; if (!it.formulas || khoaI(i)) continue; const rec = it as Record<string, unknown>; for (const f in it.formulas) { if (vong.has(khoaO(i, f))) { datCoVong(i, f); continue; } if (coThamChieuHong(it, f)) continue; fxVongRef.current = false; const v = evalFormula(it.formulas[f], refsCho(i, tn)); if (v === null && !fxVongRef.current) { if (NUMERIC.has(f) && khoaO(i, f) !== oDangGo) datCoVong(i, f); continue; } ghiCoVong(i, f); if (v === null || fxVongRef.current) continue; if (NUMERIC.has(f)) { if (!(typeof rec[f] === "number" && chiLechDauPhayDong(v, rec[f] as number))) { rec[f] = v; ch = true; } } else { const sv = M.fmtNumCell(v); if (rec[f] !== sv) { rec[f] = sv; ch = true; } } } }
       if (!ch) break;
     }
     if (!khongTuBat && !groupSubtotal && !coNhomTruoc && coNhomNhanHeSo(items)) tuBatNhomGianTiep();
@@ -3091,7 +3093,9 @@ function GridTableInner(props: GridTableProps) {
             onInput={(e) => { const el = e.target as HTMLInputElement; fxAutocomplete(el); highlightActiveFormulaRefs(el.value); }} />
         </div>
       )}
-      <div className="tbl-scroll" ref={scrollRef}>
+      {/* pointerdown chứ không chỉ mousedown (onSelDragStart): Chrome KHÔNG bắn mousedown trên ô đã tắt, nên bấm vào hàng đã
+          duyệt thì thanh "+ Thêm hàng" ở đáy vẫn trỏ báo giá chính và hàng mới rơi nhầm vào đó (chị Lan Anh 2026-12-30). */}
+      <div className="tbl-scroll" ref={scrollRef} onPointerDown={() => onDangDung?.()}>
         <table className={`excel-table grid-fixed${clfTheme ? " clf-theme" : ""}`} style={{ minWidth: tableMinW }} ref={tableRef} onPaste={onPaste} onKeyDown={onGridKeyDown} onFocus={onGridFocus} onBlur={onGridBlur}
           onMouseDownCapture={onPointMouseDown} onMouseDown={onSelDragStart}
           onDoubleClick={(e) => {

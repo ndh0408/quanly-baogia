@@ -91,6 +91,24 @@ describe.runIf(dbAvailable)("Chi phí HCM / Phí KH — hàng ĐÃ DUYỆT bị 
     expect((await hangDb("c1")).unitPrice).toBe(500);
   });
 
+  // Chị Lan Anh 2026-12-30: duyệt vài hàng rồi account vẫn thêm chi phí tiếp vào chính sheet đó.
+  it("THÊM hàng vào bảng đã có hàng duyệt: chủ (không quyền duyệt) và account phụ vùng HCM đều lưu được; hàng mới chưa duyệt, hàng cũ y nguyên", async () => {
+    const truoc = await hangDb("d1");
+    const chu = await dangNhap(chuU);
+    // chen GIỮA hai hàng đã duyệt, và tự khai approved — cờ duyệt của người không có quyền phải bị bỏ
+    const r = await luu(chu, (items) => { items.splice(1, 0, { kind: "item", rid: "moi1", name: "MC HCM", quantity: 1, unitPrice: 700, notes: "thêm sau duyệt", approved: true }); });
+    expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBe(200);
+    const phu = await dangNhap(phuU);
+    const q = nhuClient((await phu.get(`/api/quotes/${quoteId}`)).body);
+    q.sheets[0].extraTables.find((t) => t.category === "hcm").items.push({ kind: "item", rid: "moi2", name: "Tạm ứng", quantity: 2, unitPrice: 300, notes: "" });
+    const r2 = await phu.put(`/api/quotes/${quoteId}`).send({ sheets: q.sheets, baseUpdatedAt: q.updatedAt });
+    expect(r2.status, JSON.stringify(r2.body).slice(0, 200)).toBe(200);
+    expect(await hangDb("moi1")).toMatchObject({ name: "MC HCM", unitPrice: 700, notes: "thêm sau duyệt", approved: false });
+    expect(await hangDb("moi2")).toMatchObject({ name: "Tạm ứng", quantity: 2, unitPrice: 300, approved: false });
+    expect(await hangDb("d1")).toEqual(truoc);
+    expect(await hangDb("d2")).toMatchObject({ unitPrice: 1000, approved: true });
+  });
+
   it("NS · Chứng từ · Lưu kho của hàng đã duyệt: chủ cập nhật được; tiền vẫn khoá", async () => {
     const chu = await dangNhap(chuU);
     const r = await luu(chu, (items) => { Object.assign(tim(items, "d1"), { ns: "Đã hoàn ứng", chungTu: "VAT", luuKho: true }); });

@@ -111,6 +111,18 @@ describe("Thanh + Thêm hàng dùng chung", () => {
     expect(dangLam.id, "đóng khối rồi mà thanh vẫn trỏ vào lưới đã biến mất").toBe("chinh");
   });
 
+  it("MỞ khối → thanh trỏ luôn vào bảng Hà Nội, không cần bấm ô nào; người chỉ xem thì thanh đứng yên", () => {
+    const t = [bang("Hà Nội 1", [1_000_000])];
+    const veDong = (editable: boolean) => act(() => { goc.render(<HnTables key={String(editable)} tables={t} templates={MAU} companyId={1} editable={editable} onMarkDirty={() => {}}
+      thanhChung={{ dock, dangLam: dangLam.id, datDangLam: (id, nhan) => { dangLam = { id, nhan }; } }} />); });
+    veDong(false);
+    act(() => { thung.querySelector<HTMLButtonElement>(".khoi-sheet-nut")!.click(); });
+    expect(dangLam.id, "chỉ xem mà thanh trỏ vào đây thì nhóm nút thêm hàng biến mất").toBe("chinh");
+    veDong(true);
+    act(() => { thung.querySelector<HTMLButtonElement>(".khoi-sheet-nut")!.click(); });
+    expect(dangLam).toEqual({ id: "hn", nhan: "Hà Nội · Hà Nội 1" });
+  });
+
   it("KHÔNG có thanh chung (AccountHnView) → lưới tự vẽ thanh tại chỗ, y như cũ", () => {
     // Vế đối trọng: trang của account HN không có thanh đáy nào cả. Bắt buộc dùng thanh chung ở
     // đó là họ mất luôn nút thêm hàng.

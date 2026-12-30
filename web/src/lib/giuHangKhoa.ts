@@ -12,8 +12,8 @@ import { useRef, useState } from "react";
 import { nextK } from "./gridShared";
 import { toast } from "./ui";
 
-/** Trường của hàng mà khoá giữ nguyên (nội dung + trạng thái duyệt). */
-export const TRUONG_KHOA_HANG = ["kind", "label", "name", "detail", "unit", "quantity", "quantityExact", "unitPrice", "days", "shifts", "notes", "formulas",
+/** Trường của hàng mà khoá giữ nguyên (nội dung + trạng thái duyệt). `formulas` KHÔNG nằm đây — xem `giu`. */
+export const TRUONG_KHOA_HANG = ["kind", "label", "name", "detail", "unit", "quantity", "quantityExact", "unitPrice", "days", "shifts", "notes",
   "trangThaiDuyet", "approved", "approvedAt", "approvedBy", "lyDoTra"];
 /** Ba cột theo dõi sau duyệt — mở khi `moCotNoiBo` (khớp máy chủ). */
 export const TRUONG_NOI_BO_HANG = ["ns", "luuKho", "chungTu"];
@@ -51,12 +51,14 @@ export function useGiuHangKhoa<T extends Bang>(o: {
         const ban = JSON.parse(JSON.stringify(k.goc)) as Hang; ban._k = nextK();
         items.splice(Math.min(k.idx, items.length), 0, ban); vi = true; continue;
       }
-      for (const f of truong) {
-        if (JSON.stringify(it[f] ?? null) !== JSON.stringify(k.goc[f] ?? null)) {
-          if (k.goc[f] === undefined) delete it[f]; else it[f] = JSON.parse(JSON.stringify(k.goc[f]));
-          vi = true;
-        }
-      }
+      const khac = (f: string) => JSON.stringify(it[f] ?? null) !== JSON.stringify(k.goc[f] ?? null);
+      const lech = truong.filter(khac);
+      // CHỈ công thức đổi, số và chữ y nguyên = lưới vừa thêm / xoá hàng KHÁC nên dịch địa chỉ ("=F1*2" → "=F2*2"): hợp lệ,
+      // nhận làm mốc mới. Hoàn lại thì công thức trỏ sang hạng mục khác, mà thêm hàng lại bị báo "hàng đã duyệt bị khoá".
+      // Máy chủ cũng không tính công thức vào vân tay hàng (vanTayHangHn — kết quả đã nằm trong số).
+      if (!lech.length) { if (khac("formulas")) k.goc.formulas = JSON.parse(JSON.stringify(it.formulas ?? null)); continue; }
+      for (const f of [...lech, "formulas"]) { if (k.goc[f] === undefined) delete it[f]; else it[f] = JSON.parse(JSON.stringify(k.goc[f])); }
+      vi = true;
     }
     if (vi) { setPhien((v) => v + 1); toast(o.thongBao, "error"); }
     return vi;

@@ -150,6 +150,8 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
   if (ai >= tables.length) ai = tables.length - 1;
   if (ai < 0) ai = 0;
   const t = tables[ai] || null;
+  /** Thanh "+ Thêm hàng" ở đáy trỏ vào sheet Hà Nội thứ i. Người chỉ xem thì thôi — lưới không có nhóm nút nào để trỏ tới. */
+  const troThanh = (i: number) => { if (editable) thanhChung?.datDangLam(ID_LUOI, `Hà Nội · ${tables[i]?.name || `Bảng ${i + 1}`}`); };
   const tpl = t ? tplOf(t) : null;
   const usesDays = !!tpl?.layout?.hasDays, usesShifts = !!tpl?.layout?.hasShifts, showDetail = !!tpl?.layout?.hasDetail, numberSubs = !!tpl?.layout?.numberSubsections;
   const addrDetail = !!(tpl?.layout?.reserveDetail ?? tpl?.layout?.hasDetail);
@@ -176,6 +178,7 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
     tables.push({ templateId: t?.templateId || mauBangMoi, name: "", groupSubtotal: true, items: [it], _k: nextK() });
     setMo(true);   // bấm "+ Thêm sheet" khi khối đang đóng mà không mở ra thì tưởng nút hỏng
     setActive(tables.length - 1);
+    troThanh(tables.length - 1);
     onChange();
   };
   const xoaBang = async (i: number) => {
@@ -229,12 +232,13 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
       duoiTong={<span className="muted">→ Quản lý dự án</span>}
       phuHieu={phuHieu} dieuKhien={dieuKhien}
       mo={mo}
-      onDoiMo={() => setMo((v) => {
+      onDoiMo={() => {
         // Đóng khối trong khi nó đang chiếm thanh nút ở đáy → trả thanh về báo giá chính, không thì
-        // thanh trỏ vào một lưới đã tháo khỏi DOM và biến mất sạch.
-        if (v && thanhChung?.dangLam === ID_LUOI) thanhChung.datDangLam("chinh", "Báo giá chính");
-        return !v;
-      })}
+        // thanh trỏ vào một lưới đã tháo khỏi DOM và biến mất sạch. Mở khối → thanh theo vào bảng đang mở (như ExtraTables).
+        if (mo && thanhChung?.dangLam === ID_LUOI) thanhChung.datDangLam("chinh", "Báo giá chính");
+        if (!mo && t) troThanh(ai);
+        setMo(!mo);
+      }}
       dangSua
       cacSheet={tables.map((x, i) => ({ ten: x.name || `Bảng ${i + 1}`, tong: tongBang[i] }))}
       nutThem={editable ? <button type="button" className="btn btn-sm extra-add-in" data-cat="hanoi" onClick={themBang}>+ Thêm sheet</button> : null}
@@ -246,8 +250,8 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
             // Dùng lại đúng khuôn của QuoteEditor: role + tabIndex + Enter/Space.
             <div key={tt._k ?? i} role="tab" tabIndex={0} aria-selected={i === ai}
               className={`sheet-tab ${i === ai ? "active" : ""}`}
-              onClick={() => setActive(i)}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActive(i); } }}>
+              onClick={() => { setActive(i); troThanh(i); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActive(i); troThanh(i); } }}>
               <span>{tt.name || `Bảng ${i + 1}`}</span>
               {hienTongTab && <span className="sheet-tab-tong" title="Tổng của sheet này">{M.fmtMoney(tongBang[i])}</span>}
               {editable && tables.length > 1 && (
@@ -292,7 +296,7 @@ export function HnTables({ tables, templates, companyId, editable, canApprove, o
             sheetTotalLine={false} vatPercent={vatPercent}
             dock={thanhChung ? thanhChung.dock : undefined}
             anThanhThem={!!thanhChung && thanhChung.dangLam !== ID_LUOI}
-            onDangDung={thanhChung ? () => thanhChung.datDangLam(ID_LUOI, `Hà Nội · ${t.name || `Bảng ${ai + 1}`}`) : undefined} />
+            onDangDung={thanhChung ? () => troThanh(ai) : undefined} />
         </div>
       ) : (
         <div className="muted" style={{ padding: "6px 0 2px" }}>Chưa có sheet Hà Nội — bấm “+ Thêm sheet” phía trên.</div>

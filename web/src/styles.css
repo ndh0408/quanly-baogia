@@ -5501,6 +5501,17 @@ button.qn-text:hover {
 .extra-cat-group .extra-cat-grouphead .extra-add-in {
   margin-left: auto;
 }
+/* Điện thoại: tên khối và "N sheet · số tiền · trạng thái" không đủ chỗ cạnh nút "+ Thêm sheet" → cho xuống dòng, không thì thẻ
+   trạng thái ("Chưa giao") chui xuống dưới nút (thấy ở 390px, 2026-12-30). */
+@media (max-width: 640px) {
+  .extra-cat-group .khoi-sheet-nut {
+    flex-wrap: wrap;
+    gap: 3px 12px;
+  }
+  .extra-cat-group .extra-cat-grouphead .extra-add-in {
+    flex: none;
+  }
+}
 /* Nhãn "Mẫu:" + ô chọn dính thành một khối, khỏi trôi rời khi hàng xuống dòng. */
 .extra-cat-group .extra-table-head label {
   white-space: nowrap;

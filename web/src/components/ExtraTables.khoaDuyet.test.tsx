@@ -86,3 +86,73 @@ describe("ExtraTables — sửa lọt vào hàng đã duyệt bị hoàn lại n
     expect(toastGoi.some((m) => /bị khoá/.test(m))).toBe(false);
   });
 });
+
+// THÊM HÀNG SAU KHI DUYỆT (chị Lan Anh 2026-12-30: "khi chị Hồng check vào duyệt rồi thì vẫn thêm hàng và nội dung được", để
+// gom mọi chi phí của phim vào một sheet). Máy chủ vốn cho; vướng ở màn soạn: thanh "+ Thêm hàng" chung ở đáy trang trỏ báo
+// giá chính cho tới khi bấm vào một ô của bảng — mà ô hàng đã duyệt thì TẮT, Chrome không bắn mousedown trên ô tắt.
+describe("ExtraTables — bảng đã có hàng duyệt vẫn thêm hàng được", () => {
+  let dangLam: { id: string; nhan: string };
+  function dungCoDay(items: Record<string, unknown>[], them: Record<string, unknown>[] = [], moKhoi = true) {
+    const dock = document.createElement("div"); document.body.appendChild(dock);
+    const sheet = { id: 1, templateId: 1, extraTables: [{ category: "hcm", templateId: 1, name: "", items }, ...them] as unknown as ExtraTable[] };
+    dangLam = { id: "chinh", nhan: "Báo giá chính" };
+    const ve = () => goc.render(<ExtraTables sheet={sheet} templates={MAU} companyId={1} editable canApprove={false} onMarkDirty={() => {}}
+      thanhChung={{ dock, dangLam: dangLam.id, datDangLam: (id, nhan) => { dangLam = { id, nhan }; ve(); } }} />);
+    act(() => ve());
+    if (moKhoi) moKhoiThu(0);
+    return { dock, items: sheet.extraTables[0].items as unknown as Record<string, unknown>[] };
+  }
+  const moKhoiThu = (i: number) => act(() => { thung.querySelectorAll<HTMLButtonElement>(".khoi-sheet-nut")[i].click(); });
+  const nutThemHang = (dock: HTMLElement) => [...dock.querySelectorAll<HTMLButtonElement>(".grid-add-bar button")].find((b) => b.textContent === "+ Thêm hàng");
+  const go = (i: number, ten: string, v: string) => act(() => {
+    const o = dong(i).querySelector<HTMLInputElement>(`input[name="${ten}"]`)!;
+    o.focus(); o.value = v; o.dispatchEvent(new Event("input", { bubbles: true })); o.blur();
+  });
+
+  it("MỌI hàng đã duyệt: mở khối là thanh đáy trỏ vào bảng này, + Thêm hàng thêm đúng bảng, hàng đã duyệt y nguyên", () => {
+    const { dock, items } = dungCoDay([hang({ name: "TICKET PASS", rid: "a", approved: true }), hang({ name: "Qpole", rid: "b", approved: true })]);
+    const truoc = JSON.stringify(items.map(({ _k, ...x }) => x));
+    expect(dangLam).toEqual({ id: "extra:hcm", nhan: "Chi Phí HCM · Bảng 1" });
+    act(() => nutThemHang(dock)!.click());
+    expect(items).toHaveLength(3);
+    expect(JSON.stringify(items.slice(0, 2).map(({ _k, ...x }) => x))).toBe(truoc);
+    expect(items[2].approved).toBeFalsy();
+    expect(dong(2).querySelector<HTMLTextAreaElement>('textarea[name="name"]')!.disabled, "hàng mới phải gõ được").toBe(false);
+    expect(toastGoi).toEqual([]);
+  });
+
+  it("đang ở báo giá chính, bấm vào ô của hàng ĐÃ DUYỆT (chỉ có pointerdown, không mousedown) → thanh quay lại bảng chi phí", () => {
+    const { dock } = dungCoDay([hang({ name: "TICKET PASS", rid: "a", approved: true })]);
+    dangLam = { id: "chinh", nhan: "Báo giá chính" };
+    act(() => { dong(0).querySelector('input[name="unitPrice"]')!.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+    expect(dangLam.id).toBe("extra:hcm");
+    expect(nutThemHang(dock)).toBeTruthy();
+  });
+
+  it("sang tab của loại khác, rồi đóng khối → thanh luôn trỏ vào một lưới đang có trên màn", () => {
+    const { dock } = dungCoDay([hang({ rid: "a" })], [{ category: "khach", templateId: 1, name: "Phí A", items: [hang({ rid: "k" })] }]);
+    moKhoiThu(1);
+    act(() => { thung.querySelectorAll<HTMLElement>(".sheet-tab")[1].click(); });
+    expect(dangLam).toEqual({ id: "extra:khach", nhan: "Phí Khách Hàng · Phí A" });
+    expect(nutThemHang(dock)).toBeTruthy();
+    moKhoiThu(1);
+    expect(dangLam.id).toBe("chinh");
+  });
+
+  it("xoá hàng phía trên → công thức của hàng đã duyệt dịch theo, không bị hoàn, không báo khoá", () => {
+    const { items } = dungCoDay([hang({ name: "Nháp", rid: "x" }), hang({ name: "Gốc", rid: "g" }),
+      hang({ name: "Đã duyệt", rid: "d", approved: true, unitPrice: 2000, formulas: { unitPrice: "=F2*2" } })]);
+    act(() => { dong(0).querySelector<HTMLButtonElement>(".rm-row")!.click(); });
+    expect(items.map((x) => x.name)).toEqual(["Gốc", "Đã duyệt"]);
+    expect(items[1]).toMatchObject({ unitPrice: 2000, formulas: { unitPrice: "=F1*2" } });
+    expect(toastGoi.filter((m) => /bị khoá/.test(m))).toEqual([]);
+  });
+
+  it("đổi giá hàng CHƯA duyệt mà hàng đã duyệt tham chiếu tới → số đã duyệt đứng yên, không báo khoá", () => {
+    const { items } = dungCoDay([hang({ name: "Gốc", rid: "g" }), hang({ name: "Đã duyệt", rid: "d", approved: true, unitPrice: 2000, formulas: { unitPrice: "=F1*2" } }),
+      hang({ name: "Chưa duyệt", rid: "c", unitPrice: 2000, formulas: { unitPrice: "=F1*2" } })]);
+    go(0, "unitPrice", "5000");
+    expect(items.map((x) => x.unitPrice)).toEqual([5000, 2000, 10000]);
+    expect(toastGoi).toEqual([]);
+  });
+});

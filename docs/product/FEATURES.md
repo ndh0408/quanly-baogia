@@ -198,6 +198,8 @@ Hai loại **Chi Phí HCM** và **Phí Khách Hàng** có cột **Duyệt** theo
 
 - chỉ người có quyền `quote:internal:approve` tick được (mặc định: admin);
 - **chỉ hàng đã duyệt mới cộng vào tổng**, kèm dấu ngày duyệt + người duyệt;
+- hàng đã duyệt bị khoá (muốn sửa / xoá phải bỏ tích Duyệt), nhưng **bảng vẫn thêm hàng mới được** bằng
+  thanh "+ Thêm hàng" chung ở đáy trang (thanh trỏ theo bảng đang mở); hàng mới ở trạng thái chưa duyệt;
 - chốt chặn nằm ở **server**, khớp theo `rid` từng hàng
   (`reconcileExtraApprovals` trong [`src/services/quoteService.ts`](../../src/services/quoteService.ts)) —
   gửi `approved: true` trong payload **không** tự duyệt được.

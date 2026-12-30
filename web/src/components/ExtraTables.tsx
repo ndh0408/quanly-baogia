@@ -225,11 +225,26 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
   const showDetail = !!tpl?.layout?.hasDetail, usesDays = !!tpl?.layout?.hasDays, usesShifts = !!tpl?.layout?.hasShifts, numberSubs = !!tpl?.layout?.numberSubsections;
   const addrDetail = !!(tpl?.layout?.reserveDetail ?? tpl?.layout?.hasDetail);   // giữ chỗ địa chỉ ô (xem QuoteEditor)
 
+  /* THANH "+ THÊM HÀNG" Ở ĐÁY ĐI THEO BẢNG ĐANG MỞ. Trước đây nó chỉ chuyển khi bấm vào một ô, nên mở khối Chi Phí HCM (hoặc
+     bấm vào hàng đã duyệt — ô tắt) rồi bấm "+ Thêm hàng" là hàng mới rơi vào báo giá chính (chị Lan Anh 2026-12-30). */
+  const troThanh = (i: number) => {
+    const x = tables[i]; if (!x || !trongPhamVi(x.category)) return;   // loại không được giao: lưới chỉ xem, không có nhóm nút nào để trỏ tới
+    thanhChung?.datDangLam(idLuoi(x.category), `${EXTRA_CATS.find(([c]) => c === x.category)?.[1] ?? ""} · ${x.name || `Bảng ${i + 1}`}`);
+  };
+  // Lưới mà thanh đang trỏ không còn trên màn (sang tab loại khác, "Chuyển loại", xoá sheet cuối, đổi trang): trỏ lại vào lưới
+  // đang hiện, không có thì về báo giá chính — để nguyên là nhóm nút thêm hàng biến mất.
+  const luoiHien = t && (mo[t.category] ?? false) && trongPhamVi(t.category) ? idLuoi(t.category) : null;
+  const thanhLac = !!thanhChung && thanhChung.dangLam.startsWith("extra:") && thanhChung.dangLam !== luoiHien;
+  useEffect(() => {
+    if (!thanhLac) return;
+    if (luoiHien) troThanh(active); else thanhChung?.datDangLam("chinh", "Báo giá chính");
+  });
+
   const addTable = (cat: string) => {
     const it = M.blankItem(false) as ItemK; it._k = nextK();
     tables.push({ category: cat, templateId: mauBangMoi, name: "", groupSubtotal: true, items: [it], _k: nextK() });
     setMo((m) => ({ ...m, [cat]: true }));   // thêm vào khối đang đóng thì phải mở ra mới thấy
-    sheet._activeExtra = tables.length - 1; onChange();
+    sheet._activeExtra = tables.length - 1; troThanh(tables.length - 1); onChange();
   };
   const removeTable = async (i: number) => {
     // L61 (đợt 3): trả lời hộp treo sau khi đã gỡ (Back lúc hộp đang mở) = coi như Hủy — không xoá bảng
@@ -263,6 +278,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                   // Đóng khối đang chiếm thanh nút ở đáy → trả thanh về báo giá chính, không thì
                   // thanh trỏ vào một lưới đã tháo khỏi DOM và biến mất sạch.
                   if (dangMo && thanhChung?.dangLam === idLuoi(cat)) thanhChung.datDangLam("chinh", "Báo giá chính");
+                  if (!dangMo && hasActive) troThanh(active);
                   setMo((m) => ({ ...m, [cat]: !dangMo }));
                 }}
                 cacSheet={idxs.map((i, n) => ({ ten: tables[i].name || `Bảng ${n + 1}`, tong: tongMoiHang(tables[i], coNgay(tables[i]), coCa(tables[i])).tong, daDuyet: extraTableSum(tables[i], coNgay(tables[i]), coCa(tables[i])) }))}
@@ -281,8 +297,8 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                       // mỗi dấu ✕ trần).
                       <div key={tables[i]._k ?? i} role="button" tabIndex={0} aria-pressed={i === active}
                         className={`sheet-tab ${i === active ? "active" : ""}`} title={label}
-                        onClick={() => { sheet._activeExtra = i; redraw(); }}
-                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sheet._activeExtra = i; redraw(); } }}>
+                        onClick={() => { sheet._activeExtra = i; troThanh(i); redraw(); }}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sheet._activeExtra = i; troThanh(i); redraw(); } }}>
                         <span>{tables[i].name || ("Bảng " + (i + 1))}</span>
                         {/* Trước đây loại có 5 sheet vẫn chỉ hiện MỘT con số — tổng của cả loại — nên
                             muốn biết sheet nào góp bao nhiêu thì phải bấm qua từng tab rồi tự cộng
@@ -326,7 +342,7 @@ export function ExtraTables({ sheet, templates, companyId, editable, editableCat
                       clfTheme={!!tplOf(t)?.code?.startsWith("clofull")}   // bảng phụ của báo giá Colorfull phải cùng màu với lưới chính và với tệp Excel
                       dock={thanhChung ? thanhChung.dock : undefined}
                       anThanhThem={!!thanhChung && thanhChung.dangLam !== idLuoi(cat)}
-                      onDangDung={thanhChung ? () => thanhChung.datDangLam(idLuoi(cat), `${label} · ${t.name || `Bảng ${active + 1}`}`) : undefined}
+                      onDangDung={thanhChung ? () => troThanh(active) : undefined}
                       usesDays={usesDays} usesShifts={usesShifts} showDetail={showDetail} addrDetail={addrDetail} numberSubs={numberSubs} editable={suaDuoc(cat)} internalNote={false} cotNoiBo
                       approveCol={t.category === "hcm" || t.category === "khach"} canApprove={canApprove}
                       /* KHOÁ HÀNG ĐÃ DUYỆT (2026-10-06, như bảng HN): ô tắt, không xoá được — kể cả với người có quyền duyệt.
